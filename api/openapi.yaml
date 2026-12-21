@@ -2,6 +2,9 @@ openapi: 3.1.0
 info:
   title: ConfigGuard API
   version: 0.1.0
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
   description: >
     Static analysis of firewall policies. Requests carry the policy document itself, so line and
     column numbers in errors refer to the text that was sent. Policies are never stored; a report is

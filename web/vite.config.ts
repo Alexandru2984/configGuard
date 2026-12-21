@@ -9,7 +9,7 @@ export default defineConfig({
   // The sample policies and their reviewed reports live next to the engine.
   server: { fs: { allow: [".."] }, proxy: { "/api": api } },
   preview: { proxy: { "/api": api } },
-  build: { target: "es2023", assetsInlineLimit: 0 },
+  build: { target: "es2023", assetsInlineLimit: 0, license: { fileName: "licenses.txt" } },
   test: {
     projects: [
       {

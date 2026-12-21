@@ -68,3 +68,8 @@ service within its rate limits.
 | [Deployment](docs/deployment.md) | Running, publishing, backup, rollback |
 | [Development](docs/development.md) | Building and testing |
 | [Roadmap](docs/roadmap.md) | Ideas |
+
+## License
+
+[Apache License 2.0](LICENSE). The web interface contains libraries and fonts under their own licenses; it
+serves them as `/licenses.txt` and `/font-licenses.txt`.

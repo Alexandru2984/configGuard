@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import misconfigured from "../../../fixtures/expected/misconfigured.json";
 import threeTier from "../../../fixtures/expected/three-tier.json";
+import imported from "../../../fixtures/iptables/expected/server-report.json";
 import type { Report } from "../api/types";
 import { ReportView } from "./ReportView";
 
@@ -82,6 +83,17 @@ describe("ReportView", () => {
     const [button] = screen.getAllByRole("button", { name: "Show rule deny-vpn in the editor" });
     if (button) await userEvent.click(button);
     expect(onRule).toHaveBeenCalledWith("deny-vpn");
+  });
+
+  it("shows many queries by answer and marks conditional rules", () => {
+    render(<ReportView report={imported as unknown as Report} />);
+    const lines = ["allowed", "partly"].map((word) =>
+      screen.getByText(word, { selector: "summary span" }),
+    );
+    expect(lines[0]?.nextSibling).toHaveTextContent(/^telnet, msrpc, .*, mongodb$/);
+    expect(lines[1]?.nextSibling).toHaveTextContent(/^ssh$/);
+    expect(screen.queryByText("denied", { selector: "summary span" })).not.toBeInTheDocument();
+    expect(screen.getAllByText("may not apply")).toHaveLength(2);
   });
 
   it("does not present the absence of findings as a guarantee", () => {

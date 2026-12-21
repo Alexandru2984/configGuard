@@ -25,6 +25,16 @@ export function ReportView({ report, onRule }: FindingProps) {
     <div className="space-y-9">
       <div>
         <Verdict report={report} />
+        {report.policyDescription && (
+          <p className="mt-3 max-w-prose text-sm leading-relaxed text-soft [overflow-wrap:anywhere]">
+            {report.policyDescription}
+          </p>
+        )}
+        {report.invariants.length === 0 && (
+          <p className="mt-3 max-w-prose text-sm text-soft">
+            The policy declares no invariants, so nothing was compared with what you intend.
+          </p>
+        )}
         {!report.complete && <Incomplete report={report} />}
       </div>
       <Requirements report={report} />
@@ -59,16 +69,12 @@ function Verdict({ report }: { report: Report }) {
       {unused > 0 && (
         <p>
           {unused} of {plural(rules.length, "rule")} {unused === 1 ? "is" : "are"} never used
+          {report.partial && " for this traffic"}
         </p>
       )}
       {risks > 0 && <p>{plural(risks, "possible risk")}</p>}
       {rules.length > 0 && rules.every((r) => r.status === "effective") && (
-        <p>Every rule is used</p>
-      )}
-      {invariants.length === 0 && (
-        <p className="mt-2 max-w-prose text-sm font-normal text-soft [font-stretch:100%]">
-          The policy declares no invariants, so nothing was compared with what you intend.
-        </p>
+        <p>{report.partial ? "Every rule for this traffic is used" : "Every rule is used"}</p>
       )}
     </div>
   );
@@ -108,13 +114,19 @@ const resultText = {
 const resultWord = {
   allowed: "allowed",
   denied: "denied",
-  mixed: "both",
+  mixed: "partly",
   inconclusive: "no answer",
 };
+
+/** More queries than this are shown with one line for each answer. */
+const MANY_QUERIES = 6;
+
+const results = ["allowed", "mixed", "denied", "inconclusive"] as const;
 
 function Requirements({ report }: { report: Report }) {
   const { invariants, queries } = report;
   if (invariants.length + queries.length === 0) return null;
+  const groups = queries.length > MANY_QUERIES ? results : [];
   return (
     <section>
       <h3 className="mb-1 font-bold">
@@ -127,9 +139,10 @@ function Requirements({ report }: { report: Report }) {
         {invariants.map((i) => (
           <Invariant key={`i/${i.id}`} invariant={i} report={report} />
         ))}
-        {queries.map((q) => (
-          <Query key={`q/${q.id}`} query={q} />
+        {groups.map((result) => (
+          <QueryGroup key={result} queries={queries.filter((q) => q.result === result)} />
         ))}
+        {groups.length === 0 && queries.map((q) => <Query key={`q/${q.id}`} query={q} />)}
       </div>
     </section>
   );
@@ -175,6 +188,28 @@ function Invariant({ invariant: i, report }: { invariant: InvariantResult; repor
         />
       )}
     </Line>
+  );
+}
+
+function QueryGroup({ queries }: { queries: QueryResult[] }) {
+  const [first] = queries;
+  if (!first) return null;
+  return (
+    <details className="finding">
+      <summary>
+        <span className="w-19 shrink-0 text-[13px] font-semibold">{resultWord[first.result]}</span>
+        <code className="min-w-0">{queries.map((q) => q.id).join(", ")}</code>
+      </summary>
+      <ul className="space-y-3 pb-4 text-sm leading-relaxed sm:pl-[5.75rem]">
+        {queries.map((q) => (
+          <li key={q.id}>
+            {q.description || <code>{q.id}</code>}
+            <Example label="Allowed" packet={q.allowedExample} />
+            {q.result === "mixed" && <Example label="Denied" packet={q.deniedExample} />}
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }
 

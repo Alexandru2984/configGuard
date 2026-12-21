@@ -1,4 +1,4 @@
-import type { Analysis, Issue, Version } from "./types";
+import type { Analysis, ImportedPolicy, Issue, Version } from "./types";
 
 /** Longer than the server needs for a full queue of worst-case analyses. */
 const TIMEOUT_MS = 60_000;
@@ -70,6 +70,15 @@ export function analyze(text: string, store: boolean, signal: AbortSignal): Prom
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: text,
+    signal,
+  });
+}
+
+export function importIptables(body: string, signal: AbortSignal): Promise<ImportedPolicy> {
+  return request("/imports/iptables", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
     signal,
   });
 }

@@ -43,9 +43,12 @@ export function Home() {
             them. It shows which rules have no effect, which of your requirements do not hold, and
             the packet that gets through.
           </p>
+          <p className="mt-4 max-w-lg leading-relaxed text-soft">
+            Paste the output of <code>iptables-save</code>, or describe a policy yourself.
+          </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link
-              href="/analyze?sample=blank"
+              href="/analyze?sample=none"
               className="button button-primary min-h-11 px-5 text-base"
             >
               Check your rules
@@ -100,13 +103,14 @@ export function Home() {
               <li>Every packet shown really gets the action shown.</li>
               <li>If an invariant is said to hold, no packet of the model breaks it.</li>
               <li>Deleting all unused and redundant rules together changes no decision.</li>
+              <li>The rule list made from iptables chains allows whatever the chains allow.</li>
             </ul>
           </div>
           <div>
             <h3 className="font-semibold">Not proved</h3>
             <ul className="mt-2 space-y-2 leading-relaxed">
-              <li>Reading your document, the web service and this page. They are tested.</li>
-              <li>That your firewall behaves like the policy you enter.</li>
+              <li>Reading your rules, the web service and this page. They are tested.</li>
+              <li>That your firewall behaves like the rules you enter.</li>
               <li>Anything about IPv6, connection state, NAT or application traffic.</li>
             </ul>
           </div>

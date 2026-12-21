@@ -3,12 +3,27 @@ import { describe, expect, it } from "vitest";
 import misconfigured from "../../../fixtures/expected/misconfigured.json";
 import type { Evidence, Report, RuleResult } from "../api/types";
 import { annotate, foldQuiet, ruleBehind } from "./annotate";
+import { isIptables } from "./iptables";
 import { describePacket, ruleNumbers } from "./labels";
 import { language, locateById, locatePointer } from "./locate";
 import { sampleText } from "./samples";
 import { traceOf } from "./trace";
 
 const report = misconfigured as unknown as Report;
+
+describe("isIptables", () => {
+  it.each([
+    ["iptables-save", sampleText("iptables"), true],
+    ["iptables -S", "-P INPUT ACCEPT\n-A INPUT -j DROP\n", true],
+    ["counters", "[1:2] -A INPUT -j DROP", true],
+    ["Windows line ends", "*filter\r\n:INPUT DROP\r\n", true],
+    ["a policy", sampleText("misconfigured"), false],
+    ["a rule inside of a policy", '{\n  "description": "-A INPUT -j DROP"\n}', false],
+    ["nothing", "", false],
+  ])("recognizes %s", (_, text, expected) => {
+    expect(isIptables(text)).toBe(expected);
+  });
+});
 
 describe("traceOf", () => {
   const rules: RuleResult[] = ["a", "b", "c", "d", "e", "f"].map((id) => ({

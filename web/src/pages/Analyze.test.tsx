@@ -1,13 +1,17 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ComponentProps, useImperativeHandle, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import misconfigured from "../../../fixtures/expected/misconfigured.json";
+import imported from "../../../fixtures/iptables/expected/server.json";
+import importedReport from "../../../fixtures/iptables/expected/server-report.json";
 import type Editor from "../components/Editor";
+import type { LineNote } from "../lib/iptables";
 import Analyze from "./Analyze";
 
 const revealed: unknown[] = [];
 let marked: string[] = [];
+let notes: Record<number, string> = {};
 
 // CodeMirror needs layout, which jsdom lacks. The real editor is covered by the browser tests.
 vi.mock("../components/Editor", () => ({
@@ -19,10 +23,13 @@ vi.mock("../components/Editor", () => ({
         if (area.current) area.current.value = text;
       },
       revealPointer: (pointer: string) => revealed.push(pointer),
-      revealPosition: (line: number, column: number) => revealed.push([line, column]),
+      revealPosition: (line: number, column: number | null) => revealed.push([line, column]),
       revealRule: (id: string) => revealed.push(id),
       markUnused: (ids: string[]) => {
         marked = ids;
+      },
+      markLines: (lines: LineNote[]) => {
+        notes = Object.fromEntries(lines.map(({ line, text }) => [line, text]));
       },
     }));
     return (
@@ -122,6 +129,98 @@ describe("the analysis workspace", () => {
     await userEvent.click(screen.getByRole("button", { name: /\/rules\/0\/source/ }));
     await userEvent.click(screen.getByRole("button", { name: /line 3, column 4/ }));
     expect(revealed).toEqual(["/rules/0/source", [3, 4]]);
+  });
+
+  describe("with iptables rules", () => {
+    const rules = "*filter\n:INPUT DROP [0:0]\nCOMMIT\n";
+    const analysis = { id: null, createdAt: null, expiresAt: null, report: importedReport };
+    const editor = () => screen.getByRole("textbox", { name: "Policy document" });
+    const answer = (url: string) =>
+      Promise.resolve(json(200, url.includes("/imports/") ? imported : analysis));
+
+    async function analyzeRules() {
+      const calls = server(answer);
+      render(<Analyze />);
+      fireEvent.change(editor(), { target: { value: rules } });
+      await start();
+      await screen.findByRole("button", { name: "Download report" });
+      return calls;
+    }
+
+    it("imports them, analyzes the policy and explains the lines", async () => {
+      const calls = await analyzeRules();
+      expect(calls.mock.calls.map(([url]) => url)).toEqual([
+        "/api/v1/imports/iptables",
+        "/api/v1/analyses",
+      ]);
+      expect(JSON.parse(String(calls.mock.calls[0]?.[1].body))).toEqual({ text: rules });
+      expect(JSON.parse(String(calls.mock.calls[1]?.[1].body))).toEqual(imported.policy);
+      expect(screen.getByText(/New connections to this host/)).toBeVisible();
+      expect(notes).toMatchObject({
+        15: "other interface",
+        16: "not about new connections",
+        22: "never used here",
+        24: "does not decide",
+      });
+      const [button] = screen.getAllByRole("button", { name: "Show rule INPUT-8 in the editor" });
+      if (button) await userEvent.click(button);
+      expect(revealed).toEqual([[22, null]]);
+    });
+
+    it("analyzes another chain or interface on request", async () => {
+      const calls = await analyzeRules();
+      await userEvent.selectOptions(screen.getByLabelText("arriving on"), "wg0");
+      await waitFor(() => expect(calls).toHaveBeenCalledTimes(4));
+      expect(JSON.parse(String(calls.mock.calls[2]?.[1].body))).toEqual({
+        text: rules,
+        chain: "INPUT",
+        inInterface: "wg0",
+        outInterface: "",
+      });
+      await userEvent.selectOptions(screen.getByLabelText("New connections in chain"), "FORWARD");
+      await waitFor(() => expect(calls).toHaveBeenCalledTimes(6));
+      expect(JSON.parse(String(calls.mock.calls[4]?.[1].body))).toEqual({
+        text: rules,
+        chain: "FORWARD",
+      });
+    });
+
+    it("continues with the policy", async () => {
+      await analyzeRules();
+      await userEvent.click(screen.getByRole("button", { name: "Edit as policy" }));
+      expect(JSON.parse((editor() as HTMLTextAreaElement).value)).toEqual(imported.policy);
+      expect(screen.queryByLabelText("New connections in chain")).not.toBeInTheDocument();
+    });
+
+    it("leads to lines that cannot be imported", async () => {
+      const issue = { kind: "semantic", code: "invalid_rule", path: "", column: null };
+      server(async () =>
+        json(422, {
+          error: {
+            code: "invalid_rules",
+            message: "The rules cannot be imported.",
+            requestId: "abc",
+            issues: [{ ...issue, message: "Unknown protocol 'x'.", line: 7 }],
+          },
+        }),
+      );
+      render(<Analyze />);
+      fireEvent.change(editor(), { target: { value: rules } });
+      await start();
+      await userEvent.click(
+        await screen.findByRole("button", { name: /Unknown protocol.*line 7$/ }),
+      );
+      expect(revealed).toEqual([[7, null]]);
+    });
+  });
+
+  it("does not send an empty document", async () => {
+    const calls = server(async () => json(200, {}));
+    render(<Analyze />);
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: " \n" } });
+    await start();
+    expect(await screen.findByRole("alert")).toHaveTextContent("There is nothing to analyze.");
+    expect(calls).not.toHaveBeenCalled();
   });
 
   it("can be cancelled", async () => {

@@ -30,19 +30,26 @@ export function PacketTrace({ evidence, rules, defaultAction, full = false }: Pr
         {hidden > 0 && (
           <li className="step step-pass text-soft">
             <span />
-            <span>{plural(hidden, "earlier rule does", "earlier rules do")} not match</span>
+            <span>{plural(hidden, "earlier rule does", "earlier rules do")} not decide</span>
           </li>
         )}
         {skipped.map((s) => (
           <li key={s.id} className="step step-pass text-soft">
             <span className="step-number">{s.position}</span>
             <code>{s.id}</code>
-            <span>no match</span>
+            <span>{s.conditional ? "does not apply" : "no match"}</span>
           </li>
         ))}
         <li className={`step font-semibold ${action === "allow" ? "step-allow" : "step-deny"}`}>
           <span className="step-number">{decision?.position ?? ""}</span>
-          {decision ? <code>{decision.id}</code> : <span>default action</span>}
+          {decision ? (
+            <span>
+              <code>{decision.id}</code>
+              {decision.conditional && <span className="font-normal"> if it applies</span>}
+            </span>
+          ) : (
+            <span>default action</span>
+          )}
           <ActionTag action={decision ? action : defaultAction} />
         </li>
         {full &&

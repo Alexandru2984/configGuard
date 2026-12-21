@@ -71,7 +71,10 @@ export function RuleList({ report, onRule, open }: FindingProps & { open: Findin
               <code className={unused ? "text-soft line-through" : "font-semibold"}>{rule.id}</code>
             )}
             {status && <span className="ml-3 text-soft">{status}</span>}
-            {rule.description && <span className="block text-soft">{rule.description}</span>}
+            {rule.conditional && !unused && <span className="ml-3 text-soft">may not apply</span>}
+            {rule.description && (
+              <span className="block text-soft [overflow-wrap:anywhere]">{rule.description}</span>
+            )}
           </span>
           <ActionTag action={rule.action} />
         </div>

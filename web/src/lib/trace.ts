@@ -5,10 +5,11 @@ export interface Step {
   position: number;
   id: string;
   action: Action;
+  conditional: boolean;
 }
 
 export interface Trace {
-  /** Rules that were tried and did not match, nearest to the decision last. */
+  /** Rules that were tried and did not decide, nearest to the decision last. */
   skipped: Step[];
   /** Skipped rules that are left out of the list. */
   hidden: number;
@@ -20,7 +21,12 @@ export interface Trace {
 
 /** How first-match evaluation arrives at the evidence. At most `shown` skipped rules are listed. */
 export function traceOf(evidence: Evidence, rules: RuleResult[], shown = 3): Trace {
-  const steps = rules.map(({ id, action }, i) => ({ position: i + 1, id, action }));
+  const steps = rules.map(({ id, action, conditional }, i) => ({
+    position: i + 1,
+    id,
+    action,
+    conditional,
+  }));
   const index =
     evidence.decidedBy === null ? -1 : steps.findIndex((s) => s.id === evidence.decidedBy);
   const before = index < 0 ? steps : steps.slice(0, index);

@@ -2,7 +2,14 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { jsonParseLinter } from "@codemirror/lang-json";
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { linter, lintGutter } from "@codemirror/lint";
-import { EditorState, type Range as Marked, StateEffect, StateField } from "@codemirror/state";
+import {
+  Compartment,
+  EditorState,
+  type Extension,
+  type Range as Marked,
+  StateEffect,
+  StateField,
+} from "@codemirror/state";
 import {
   Decoration,
   type DecorationSet,
@@ -13,22 +20,27 @@ import {
   keymap,
   lineNumbers,
   MatchDecorator,
+  placeholder,
   ViewPlugin,
   type ViewUpdate,
   WidgetType,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import { isIptables, type LineNote } from "../lib/iptables";
 import { language, locateAll, locateById, locatePointer, type Range } from "../lib/locate";
 
 export interface EditorHandle {
   getText(): string;
   setText(text: string): void;
   revealPointer(pointer: string): void;
-  revealPosition(line: number, column: number): void;
+  /** Without a column, the whole line is selected. */
+  revealPosition(line: number, column: number | null): void;
   revealRule(id: string): void;
   /** Marks rules that are never used, until the text changes. */
   markUnused(ids: string[]): void;
+  /** Writes notes behind lines, until the text changes. */
+  markLines(notes: LineNote[]): void;
 }
 
 /** Colors are custom properties, so the editor follows the page theme by itself. */
@@ -46,10 +58,12 @@ const theme = EditorView.theme({
     color: "var(--soft)",
     borderColor: "var(--line)",
   },
+  ".cm-placeholder": { color: "var(--soft)" },
   ".cm-allow": { color: "var(--allow)", fontWeight: "600" },
   ".cm-deny": { color: "var(--deny)", fontWeight: "600" },
   ".cm-unused, .cm-unused span": { color: "var(--soft)", fontWeight: "400" },
-  ".cm-unused .cm-unused-note": { marginLeft: "2ch", color: "var(--warn)", fontWeight: "600" },
+  ".cm-unused .cm-note": { marginLeft: "2ch", fontFamily: '"Archivo Variable", sans-serif' },
+  ".cm-unused .cm-warning": { color: "var(--warn)", fontWeight: "600" },
   ".cm-activeLine, .cm-activeLineGutter": {
     backgroundColor: "color-mix(in srgb, var(--ink) 6%, transparent)",
   },
@@ -70,8 +84,24 @@ const highlight = HighlightStyle.define([
 
 /** Allow and deny are the only colored words, as everywhere else. */
 const actions = new MatchDecorator({
-  regexp: /"(allow|deny)"/g,
-  decoration: (match) => Decoration.mark({ class: `cm-${match[1]}` }),
+  regexp: /"(allow|deny)"|-j (?:(ACCEPT)|DROP|REJECT)\b/g,
+  decoration: (match) =>
+    Decoration.mark({ class: `cm-${match[1] ?? (match[2] ? "allow" : "deny")}` }),
+});
+
+/** Policies are JSON and are checked while typing. iptables rules are plain text. */
+const format = new Compartment();
+
+function formatOf(text: string): Extension {
+  return isIptables(text) ? [] : [language, linter(jsonParseLinter())];
+}
+
+/** Switches the format together with the change that makes it necessary. */
+const detectFormat = EditorState.transactionExtender.of((transaction) => {
+  if (!transaction.docChanged) return null;
+  const text = transaction.newDoc.sliceString(0, 4000);
+  if (isIptables(text) === isIptables(transaction.startState.doc.sliceString(0, 4000))) return null;
+  return { effects: format.reconfigure(formatOf(text)) };
 });
 
 const actionColors = ViewPlugin.fromClass(
@@ -87,30 +117,42 @@ const actionColors = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
-class UnusedNote extends WidgetType {
+class Note extends WidgetType {
+  constructor(
+    readonly text: string,
+    readonly warning: boolean,
+  ) {
+    super();
+  }
+
+  override eq(other: Note) {
+    return other.text === this.text && other.warning === this.warning;
+  }
+
   toDOM() {
     const note = document.createElement("span");
-    note.className = "cm-unused-note";
-    note.textContent = "never used";
+    note.className = this.warning ? "cm-note cm-warning" : "cm-note";
+    note.textContent = this.text;
     return note;
   }
 }
 
-const setUnused = StateEffect.define<Range[]>();
+const setNotes = StateEffect.define<(Range & Omit<LineNote, "line">)[]>();
 
-const unusedRules = StateField.define<DecorationSet>({
+/** Rules without effect, faded and with the reason behind their first line. */
+const ruleNotes = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(marks, transaction) {
     for (const effect of transaction.effects) {
-      if (!effect.is(setUnused)) continue;
+      if (!effect.is(setNotes)) continue;
       const found: Marked<Decoration>[] = [];
-      for (const { from, to } of effect.value) {
+      for (const { from, to, text, warning } of effect.value) {
         const doc = transaction.state.doc;
         const first = doc.lineAt(from);
         for (let n = first.number; n <= doc.lineAt(to).number; n++) {
           found.push(Decoration.line({ class: "cm-unused" }).range(doc.line(n).from));
         }
-        found.push(Decoration.widget({ widget: new UnusedNote(), side: 1 }).range(first.to));
+        found.push(Decoration.widget({ widget: new Note(text, warning), side: 1 }).range(first.to));
       }
       return Decoration.set(found, true);
     }
@@ -162,11 +204,12 @@ export default function Editor({ ref, initialText, onChange }: Props) {
           highlightActiveLineGutter(),
           // Tab is not bound, so keyboard users can leave the editor with it.
           keymap.of([...defaultKeymap, ...historyKeymap]),
-          language,
-          linter(jsonParseLinter()),
+          format.of(formatOf(initial.current)),
+          detectFormat,
+          placeholder("Paste the output of iptables-save, or a policy document."),
           syntaxHighlighting(highlight),
           actionColors,
-          unusedRules,
+          ruleNotes,
           theme,
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "Policy document", tabindex: "0" }),
@@ -202,6 +245,10 @@ export default function Editor({ ref, initialText, onChange }: Props) {
       const editor = view.current;
       if (!editor) return;
       const target = editor.state.doc.line(Math.min(Math.max(line, 1), editor.state.doc.lines));
+      if (column === null) {
+        select(editor, target);
+        return;
+      }
       const from = Math.min(target.from + column - 1, target.to);
       select(editor, { from, to: Math.min(from + 1, target.to) });
     },
@@ -213,7 +260,20 @@ export default function Editor({ ref, initialText, onChange }: Props) {
       const editor = view.current;
       if (!editor) return;
       const ranges = locateAll(editor.state, "rules", new Set(ids));
-      editor.dispatch({ effects: setUnused.of(ranges) });
+      const note = { text: "never used", warning: true };
+      editor.dispatch({ effects: setNotes.of(ranges.map((range) => ({ ...range, ...note }))) });
+    },
+    markLines(notes) {
+      const editor = view.current;
+      if (!editor) return;
+      const { doc } = editor.state;
+      const lines = notes
+        .filter(({ line }) => line >= 1 && line <= doc.lines)
+        .map(({ line, text, warning }) => {
+          const { from, to } = doc.line(line);
+          return { from, to, text, warning };
+        });
+      editor.dispatch({ effects: setNotes.of(lines) });
     },
   }));
 

@@ -44,7 +44,25 @@ export function Docs() {
         applies. Each packet is judged on its own: there is no connection state, so replies need
         their own rules.
       </p>
-      <h2>The document</h2>
+      <h2>iptables rules</h2>
+      <p>
+        Paste the output of <code>iptables-save</code> or <code>iptables -S</code> into the editor.
+        One built-in chain is analyzed at a time, including the chains it calls. The result is about
+        the <strong>first packet of new connections</strong> on the interfaces you choose. Rules for
+        established connections and other interfaces are left out, and the editor says so behind
+        each of them. A rule that is never used for one choice can be essential for another, so
+        check the others before you remove it.
+      </p>
+      <p>
+        Conditions that cannot be analyzed, such as rate limits, address sets and ICMP types, make a
+        rule conditional. When the question is what can get in, a conditional <code>ACCEPT</code>{" "}
+        counts as open and a conditional <code>DROP</code> does not count.
+      </p>
+      <p>
+        Only the filter table is read. Addresses are those after destination NAT, so for Docker they
+        are the addresses of containers. IPv6 rules and nftables rules are rejected.
+      </p>
+      <h2>The policy document</h2>
       <pre className="whitespace-pre-wrap break-words bg-sunken p-4 font-mono text-[13px] leading-relaxed">
         {example}
       </pre>
@@ -55,7 +73,8 @@ export function Docs() {
           [
             <code key="k">protocol</code>,
             <>
-              <code>any</code>, <code>tcp</code>, <code>udp</code> or <code>icmp</code>, or a list.
+              <code>any</code>, <code>tcp</code>, <code>udp</code>, <code>icmp</code>, a protocol
+              number, or a list.
             </>,
           ],
           [
@@ -77,6 +96,13 @@ export function Docs() {
             "Optional number. If rules have priorities, all of them must, and the smallest number is tried first. Otherwise the order of the list counts.",
           ],
           [
+            <code key="k">conditional</code>,
+            <>
+              Optional. With <code>true</code>, the rule has further conditions and may not apply.
+              Every answer then covers both possibilities.
+            </>,
+          ],
+          [
             <code key="k">zones</code>,
             "Named address sets. The trust level (untrusted, restricted or trusted) is only used to look for risks.",
           ],
@@ -89,7 +115,7 @@ export function Docs() {
           ],
           [
             <code key="k">queries</code>,
-            "Traffic you want to know about. The answer is allowed, denied or both.",
+            "Traffic you want to know about. The answer is allowed, denied or partly allowed.",
           ],
         ]}
       />

@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "wouter";
-import { ApiError, analyze } from "../api/client";
-import type { Analysis, Issue } from "../api/types";
+import { ApiError, analyze, importIptables } from "../api/client";
+import type { Analysis, ImportedPolicy, Issue, Report } from "../api/types";
 import Editor, { type EditorHandle } from "../components/Editor";
+import { ImportChoice, type Selection } from "../components/ImportChoice";
 import { ReportView } from "../components/ReportView";
 import { downloadReport } from "../lib/download";
+import { isIptables, lineNotes } from "../lib/iptables";
 import { plural } from "../lib/labels";
 import { samples, sampleText } from "../lib/samples";
 import { useVersion } from "../lib/useVersion";
@@ -36,28 +38,51 @@ export default function Analyze() {
   const [stale, setStale] = useState(false);
   const [store, setStore] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  /** The last import, which stays visible while another chain or interface is analyzed. */
+  const [imported, setImported] = useState<ImportedPolicy | null>(null);
 
   useEffect(() => () => running.current?.abort(), []);
 
-  const run = useCallback(async () => {
+  const mark = useCallback((text: string, report: Report, source: ImportedPolicy | null) => {
+    // Notes about a text that is no longer there would be wrong.
+    if (editor.current?.getText() !== text) return;
+    if (source) editor.current.markLines(lineNotes(source, report));
+    else {
+      const unused = report.rules.filter((r) => r.status === "unreachable");
+      editor.current.markUnused(unused.map((r) => r.id));
+    }
+  }, []);
+
+  async function run(selection: Selection = {}) {
     const text = editor.current?.getText() ?? "";
+    const rules = isIptables(text);
+    const body = rules ? JSON.stringify({ text, ...selection }) : text;
     setFileError(null);
-    if (byteLength(text) > maxBytes) {
+    if (!rules) setImported(null);
+    running.current?.abort();
+    if (text.trim() === "") {
+      const message = "There is nothing to analyze. Paste rules or a policy into the editor.";
+      setState({ kind: "failed", error: new ApiError("empty", message) });
+      return;
+    }
+    if (byteLength(body) > maxBytes) {
       const message = `The document is larger than ${maxBytes / 1024} KiB, the most the server accepts.`;
       setState({ kind: "failed", error: new ApiError("document_too_large", message) });
       return;
     }
-    running.current?.abort();
     const controller = new AbortController();
     running.current = controller;
     setState({ kind: "running" });
     setStale(false);
     try {
-      const analysis = await analyze(text, store, controller.signal);
+      const source = rules ? await importIptables(body, controller.signal) : null;
+      if (controller.signal.aborted) return;
+      setImported(source);
+      const document = source ? JSON.stringify(source.policy) : text;
+      const analysis = await analyze(document, store, controller.signal);
       if (controller.signal.aborted) return;
       setState({ kind: "done", analysis });
-      const unused = analysis.report.rules.filter((r) => r.status === "unreachable");
-      if (editor.current?.getText() === text) editor.current.markUnused(unused.map((r) => r.id));
+      mark(text, analysis.report, source);
     } catch (error) {
       if (controller.signal.aborted) return;
       const known =
@@ -69,7 +94,7 @@ export default function Analyze() {
             );
       setState({ kind: "failed", error: known });
     }
-  }, [maxBytes, store]);
+  }
 
   function cancel() {
     running.current?.abort();
@@ -79,6 +104,7 @@ export default function Analyze() {
   function replace(text: string) {
     editor.current?.setText(text);
     running.current?.abort();
+    setImported(null);
     setState({ kind: "idle" });
   }
 
@@ -98,8 +124,14 @@ export default function Analyze() {
   }
 
   function reveal(issue: Issue) {
-    if (issue.line !== null) editor.current?.revealPosition(issue.line, issue.column ?? 1);
+    if (issue.line !== null) editor.current?.revealPosition(issue.line, issue.column);
     else editor.current?.revealPointer(issue.path);
+  }
+
+  function revealRule(id: string, report: Report) {
+    const line = imported?.lines[report.rules.findIndex((r) => r.id === id)];
+    if (line === undefined) editor.current?.revealRule(id);
+    else editor.current?.revealPosition(line, null);
   }
 
   return (
@@ -132,7 +164,7 @@ export default function Analyze() {
           <input
             ref={file}
             type="file"
-            accept=".json,application/json"
+            accept=".json,.rules,.txt,.v4,application/json,text/plain"
             className="hidden"
             aria-label="Policy file"
             onChange={(e) => {
@@ -158,7 +190,7 @@ export default function Analyze() {
               Cancel
             </button>
           ) : (
-            <button type="button" className="button button-primary" onClick={run}>
+            <button type="button" className="button button-primary" onClick={() => run()}>
               Analyze policy
             </button>
           )}
@@ -183,6 +215,16 @@ export default function Analyze() {
           <h2 id="result-heading" className="mr-auto text-lg font-bold">
             Result
           </h2>
+          {state.kind === "done" && imported && (
+            <button
+              type="button"
+              className="button"
+              title="Replaces the rules in the editor, so that you can add invariants"
+              onClick={() => replace(`${JSON.stringify(imported.policy, null, 2)}\n`)}
+            >
+              Edit as policy
+            </button>
+          )}
           {state.kind === "done" && (
             <button
               type="button"
@@ -193,14 +235,16 @@ export default function Analyze() {
             </button>
           )}
         </div>
+        {imported && <ImportChoice imported={imported} onChange={run} />}
         <div aria-live="polite">
           {state.kind === "idle" && (
             <Message>
-              Edit the policy or load your own, then analyze it. The{" "}
+              Paste the output of <code>iptables-save</code>, or write a policy, then analyze it.
+              The{" "}
               <Link href="/docs" className="link">
                 documentation
               </Link>{" "}
-              describes the format.
+              describes both.
             </Message>
           )}
           {state.kind === "running" && (
@@ -220,7 +264,7 @@ export default function Analyze() {
         {state.kind === "done" && (
           <ReportView
             report={state.analysis.report}
-            onRule={(id) => editor.current?.revealRule(id)}
+            onRule={(id) => revealRule(id, state.analysis.report)}
           />
         )}
       </section>
@@ -290,7 +334,7 @@ function Failure({ error, onIssue }: { error: ApiError; onIssue: (issue: Issue) 
                   <code className="mt-0.5 block text-soft">
                     {issue.line === null
                       ? issue.path || "whole document"
-                      : `line ${issue.line}, column ${issue.column}`}
+                      : `line ${issue.line}${issue.column === null ? "" : `, column ${issue.column}`}`}
                   </code>
                 </button>
               </li>

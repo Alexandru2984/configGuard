@@ -62,6 +62,54 @@ test("analyzes the example and leads to the rule in the editor", async ({ page }
   expect(JSON.parse(selected)).toMatchObject({ id: "deny-vpn" });
 });
 
+test("analyzes iptables rules, line by line and per interface @phone", async ({ page }) => {
+  const rules = await readFile("../fixtures/iptables/docker.rules", "utf8");
+  await page.goto("/");
+  await page.getByRole("link", { name: "Check your rules" }).click();
+  await expect(page.getByText("Paste the output of iptables-save, or a policy")).toBeVisible();
+  await replaceDocument(page, rules);
+  await analyze(page);
+  await expect(page.getByText(/from eth0 to docker0/)).toBeVisible();
+  await page.getByLabel("New connections in chain").selectOption("INPUT");
+  await expect(page.getByText(/New connections to this host/)).toBeVisible();
+  await expect(page.getByLabel("leaving on")).toHaveCount(0);
+  await page.getByLabel("New connections in chain").selectOption("FORWARD");
+  await expect(page.getByText("Every rule for this traffic is used")).toBeVisible();
+  await page.getByLabel("arriving on").selectOption("docker0");
+  await expect(page.getByText(/from docker0 to docker0/)).toBeVisible();
+  await page.getByLabel("leaving on").selectOption("br-7f3a");
+  await expect(page.getByText("2 of 3 rules are never used for this traffic")).toBeVisible();
+  await expect(page.getByText("never used here", { exact: true })).toHaveCount(2);
+  await page.getByRole("button", { name: "Show rule FORWARD-5 in the editor" }).first().click();
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "-A FORWARD -i docker0 ! -o docker0 -j ACCEPT",
+  );
+  await noViolations(page);
+  await noHorizontalScroll(page);
+
+  // The policy made from the rules can be edited and gives the same result.
+  await page.getByRole("button", { name: "Edit as policy" }).click();
+  await analyze(page);
+  await expect(page.getByText("2 of 3 rules are never used for this traffic")).toBeVisible();
+  await expect(page.getByLabel("New connections in chain")).toHaveCount(0);
+});
+
+test("leads to iptables rules that cannot be read", async ({ page }) => {
+  await page.goto("/analyze?sample=none");
+  await replaceDocument(
+    page,
+    "*filter\n:INPUT DROP [0:0]\n-A INPUT -s example.com -j DROP\nCOMMIT",
+  );
+  await analyze(page);
+  await page.getByRole("button", { name: /'example.com' is not an IPv4 address.*line 3/ }).click();
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "-A INPUT -s example.com -j DROP",
+  );
+});
+
 test("fixes an invalid policy step by step", async ({ page }) => {
   await page.goto("/analyze?sample=blank");
   await replaceDocument(page, '{\n  "schemaVersion": 1,\n  "name": "x"');

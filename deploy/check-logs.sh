@@ -1,0 +1,11 @@
+#!/bin/sh
+# Run after the browser tests: their client addresses, saved reports and policies must not be in the logs.
+set -eu
+cd "$(dirname "$0")/.."
+logs="$(docker compose logs --no-color web api db)"
+[ -n "$logs" ]
+if printf '%s\n' "$logs" | grep -E '198\.18\.|/analyses/[0-9a-f]{32}|allow-dmz|no-public-ssh|onerror'; then
+    echo "The logs contain private data." >&2
+    exit 1
+fi
+echo "The logs contain no addresses, links or policies."

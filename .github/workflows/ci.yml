@@ -76,6 +76,8 @@ jobs:
       - name: Browser and proxy tests
         working-directory: web
         run: npm run test:e2e
+      - name: Logs contain no addresses, links or policies
+        run: ./deploy/check-logs.sh
       - name: Backup and restore
         run: ./deploy/test-restore.sh
       - name: Logs

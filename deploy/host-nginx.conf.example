@@ -1,5 +1,6 @@
-# Virtual host for the nginx of the host, in front of the `web` container. NOT installed by anything
-# in this repository; docs/deployment.md describes how to publish the application.
+# Virtual host for the nginx of the host, in front of the `web` container. Nothing in this repository
+# installs it; docs/deployment.md describes how to publish the application. Anyone can use the site;
+# add auth_basic to the first server to restrict it.
 #
 # It relies on two things that this host already has in conf.d:
 #   cloudflare-realip.conf        sets $remote_addr to the verified address of the visitor
@@ -28,10 +29,6 @@ server {
     if ($from_cloudflare_origin = 0) {
         return 403;
     }
-
-    # Private beta: create the file with htpasswd and remove these lines to open the site.
-    auth_basic "ConfigGuard beta";
-    auth_basic_user_file /etc/nginx/configguard.htpasswd;
 
     add_header Strict-Transport-Security "max-age=31536000" always;
 

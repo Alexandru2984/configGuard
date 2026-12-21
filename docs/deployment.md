@@ -47,28 +47,27 @@ tunnel already lead every name to the nginx of the host, so neither DNS nor the 
 
 1. Certificate. The catch-all site already answers ACME challenges:
    `sudo certbot certonly --webroot -w /var/www/letsencrypt -d config.micutu.com --key-type ecdsa`
-2. Password for the private beta: `sudo htpasswd -c /etc/nginx/configguard.htpasswd NAME`, readable
-   for the nginx group only.
-3. Copy `deploy/host-nginx.conf.example` to `/etc/nginx/sites-available/config.micutu.com` and link
+2. Copy `deploy/host-nginx.conf.example` to `/etc/nginx/sites-available/config.micutu.com` and link
    it in `sites-enabled`.
-4. `sudo nginx -t && sudo systemctl reload nginx`. Reload, never restart: other sites share it.
-5. Check `https://config.micutu.com/api/v1/health`, an analysis in the browser, and that another site
+3. `sudo nginx -t && sudo systemctl reload nginx`. Reload, never restart: other sites share it.
+4. Check `https://config.micutu.com/api/v1/health`, an analysis in the browser, and that another site
    on the host still answers.
 
 To take it offline, remove the link and reload. Nothing else has to change.
 
 ## Updating and rolling back
 
-Tag images with the commit so the previous version stays available:
+`CONFIGGUARD_TAG` in `.env` names the images that run. Set it to the commit, so that the previous
+version stays available:
 
 ```sh
-export CONFIGGUARD_TAG="$(git rev-parse --short HEAD)"
 ./deploy/backup.sh
+# in .env: CONFIGGUARD_TAG=<output of git rev-parse --short HEAD>
 docker compose build && docker compose up --detach --wait
 ```
 
-To roll back, check out the previous commit, set `CONFIGGUARD_TAG` to its hash and run
-`docker compose up --detach --wait --no-build`. Migrations only go forward: a release that changes
+To roll back, set the previous tag in `.env` and run `docker compose up --detach --wait --no-build`.
+If `compose.yaml` or files in `deploy` changed as well, check out the previous commit first. Migrations only go forward: a release that changes
 the schema must keep the previous release working, or describe its rollback here. So far there is one
 migration.
 

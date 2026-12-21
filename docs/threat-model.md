@@ -22,7 +22,7 @@
 |---|---|---|
 | Large, deep or malformed documents | Limits on bytes, nesting, keys, list sizes and boxes; rejected before analysis | `core/Tests/Decoding.lean`, `Limits.lean`, contract tests |
 | Policies built to be expensive | Work limit in the engine; limited concurrency and queue; container CPU and memory limits | `Limits.lean`, load test in `web/api-tests` |
-| Floods and slow clients | nginx rate and connection limits per address; header, body and write timeouts | proxy tests, contract tests |
+| Floods and slow clients | nginx rate and connection limits per IPv4 address or IPv6 /64 network; header, body and write timeouts | proxy tests, contract tests |
 | Wrong conclusions from exhausted analyses | Separate "inconclusive" outcome, required by the theorems | proofs, `Limits.lean` |
 | Script injection through names in a policy | React escapes text; no HTML is built from data; strict content security policy without `unsafe-inline` | component and browser tests |
 | SQL injection | Parameters only; no SQL is built from input | contract tests |
@@ -38,8 +38,10 @@
 
 ## Accepted risks
 
-- **No accounts.** Anyone who can reach the service can use it. Until there is a reason to open it, it
-  should stay behind access control at the proxy.
+- **No accounts.** The service is open to everyone. Several clients together can keep all analysis
+  slots busy or fill the storage for reports, and others then get 503 until it ends. The damage stays
+  inside the resource limits of the containers. The remedy is access control or stricter rules at the
+  proxy.
 - **Report links are bearer secrets.** Browser history and synchronization can contain them.
 - **Database backups can outlive reports.** `deploy/backup.sh` removes backups after two days, but
   copies made elsewhere are the operator's responsibility.

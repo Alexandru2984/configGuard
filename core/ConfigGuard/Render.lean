@@ -12,7 +12,7 @@ The shapes produced here are the public contract described in `api/openapi.yaml`
 namespace ConfigGuard
 
 /-- Version of the analysis engine. -/
-def engineVersion : String := "0.2.0"
+def engineVersion : String := "0.3.0"
 
 namespace Render
 

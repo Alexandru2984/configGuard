@@ -48,7 +48,8 @@ $ configguard compare before.json after.json
 
 lists the traffic that a change newly allows or blocks, with one packet for every pair of rules that is
 involved. If it lists nothing, both versions decide every packet alike. That is proved, so the command
-can check a cleanup of rules in CI. [Details](docs/policy-semantics.md#comparing-versions).
+can check a cleanup of rules in CI. The page <https://config.micutu.com/compare> does the same for
+policies and for `iptables-save` output. [Details](docs/policy-semantics.md#comparing-versions).
 
 ## iptables
 
@@ -68,7 +69,7 @@ proofs. For the command line tool alone, see [development](docs/development.md).
 
 ## Status
 
-Version 0.2.0, running at <https://config.micutu.com>. There are no user accounts. Anyone can use the
+Version 0.3.0, running at <https://config.micutu.com>. There are no user accounts. Anyone can use the
 service within its rate limits.
 
 ## Documentation

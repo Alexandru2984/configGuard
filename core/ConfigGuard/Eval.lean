@@ -112,4 +112,39 @@ theorem firstMatch_deterministic {b : Action} (ha : FirstMatch default rules p a
 
 end
 
+/-!
+### Conditional rules
+
+A conditional rule may or may not apply to a packet that matches it. Which of them apply is unknown,
+so a question about a policy has to be answered for every possibility.
+-/
+
+/-- The rules that are left when `applies` tells which conditional rules apply. -/
+def resolve (applies : Rule → Bool) (rules : List Rule) : List Rule :=
+  rules.filter fun r => !r.conditional || applies r
+
+/-- The possibility that favors `target`: only conditional rules with that action apply. -/
+def favoring (target : Action) (rules : List Rule) : List Rule :=
+  resolve (fun r => r.action = target) rules
+
+/--
+If a packet can get an action at all, it gets it in the possibility that favors the action. When
+that possibility is ruled out, the action is ruled out.
+-/
+theorem favoring_complete {default target : Action} {rules : List Rule} {p : Packet}
+    (applies : Rule → Bool) (h : evaluate default (resolve applies rules) p = target) :
+    evaluate default (favoring target rules) p = target := by
+  induction rules with
+  | nil => exact h
+  | cons r rules ih =>
+    simp only [favoring, resolve, List.filter_cons] at h ih ⊢
+    cases hc : r.conditional <;> cases ha : applies r <;> by_cases hm : r.matcher.test p <;>
+      by_cases ht : r.action = target <;> simp_all [evaluate]
+
+theorem favoring_eq_self {target : Action} {rules : List Rule}
+    (h : ∀ r ∈ rules, r.conditional = false) : favoring target rules = rules := by
+  simp only [favoring, resolve, List.filter_eq_self]
+  intro r hr
+  simp [h r hr]
+
 end ConfigGuard

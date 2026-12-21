@@ -13,9 +13,9 @@ open ConfigGuard
 
 abbrev Gen := StateM StdGen
 
-private def pick (n : Nat) : Gen Nat := modifyGet fun g => randNat g 0 (n - 1)
+def pick (n : Nat) : Gen Nat := modifyGet fun g => randNat g 0 (n - 1)
 
-private def choose {α : Type} [Inhabited α] (xs : List α) : Gen α :=
+def choose {α : Type} [Inhabited α] (xs : List α) : Gen α :=
   return xs.getD (← pick xs.length) default
 
 private def someOf {α : Type} (most : Nat) (g : Gen α) : Gen (List α) := do
@@ -62,6 +62,50 @@ def cells (ms : List Matcher) : List Packet :=
       (if ported then sourcePorts else [0]).flatMap fun sourcePort =>
         (if ported then destinationPorts else [0]).map fun destinationPort =>
           { protocol, source, destination, sourcePort, destinationPort }
+
+/--
+Policies with conditional rules, compared with every combination of conditional rules that apply.
+-/
+def conditionalPolicies (seed count : Nat) : TestM Unit := do
+  let mut gen := mkStdGen seed
+  let mut kinds : List String := []
+  for i in [0:count] do
+    let make : Gen (Action × List Rule × Matcher × Action) := do
+      let n := (← pick 5) + 1
+      let rules ← (List.range n).mapM fun i => do
+        let r := { ← randomRule i with conditional := (← pick 3) == 0 }
+        return if (← pick 4) == 0 then { r with matcher := .everything } else r
+      return (← choose [.allow, .deny], rules, ← randomMatcher, ← choose [.allow, .deny])
+    let ((defaultAction, rules, matcher, expect), next) := make.run gen
+    gen := next
+    let name := s!"conditional policy {seed}/{i}"
+    let report := analyze {
+      name, description := "", defaultAction, zones := [], rules
+      invariants := [{ id := "i", description := "", matcher, expect, severity := .high }]
+      queries := [{ id := "q", description := "", matcher }] }
+    let combinations := (List.range (2 ^ rules.length)).map fun bits =>
+      resolve (fun r => bits.testBit ((r.id.drop 1).toString.toNat?.getD 0)) rules
+    let packets := cells (matcher :: rules.map (·.matcher))
+    let possible (a : Action) : Bool := combinations.any fun rs =>
+      packets.any fun p => matcher.test p && evaluate defaultAction rs p == a
+    check s!"{name} invariant" <| match report.invariants with
+      | [(_, .holds)] => !possible expect.opposite
+      | [(_, .violated e)] => possible expect.opposite && e.action == expect.opposite &&
+          matcher.test e.packet &&
+          combinations.any fun rs => evaluate defaultAction rs e.packet == e.action
+      | _ => false
+    check s!"{name} query" <| match report.queries with
+      | [q] => (q.allowed matches .found _) == possible .allow &&
+          (q.denied matches .found _) == possible .deny
+      | _ => false
+    for (r, status) in report.rules do
+      let used := combinations.any fun rs => packets.any fun p =>
+        (decidingRule rs p).any (·.id == r.id)
+      check s!"{name} {r.id}" ((status == .unreachable) == !used)
+      if rules.any (·.conditional) then
+        kinds := (if used then "used" else "unused") :: kinds
+  for kind in ["used", "unused"] do
+    check s!"seed {seed} produces '{kind}' rules" ((kinds.filter (· == kind)).length * 10 ≥ count)
 
 def randomPolicies (seed count : Nat) : TestM Unit := do
   let mut gen := mkStdGen seed

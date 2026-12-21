@@ -36,6 +36,22 @@ By default the order is the order of the `rules` array. If rules have a `priorit
 have one, the values must be distinct, and rules are evaluated from the smallest number to the
 largest. The array order is then irrelevant.
 
+### Conditional rules
+
+A rule with `"conditional": true` has further conditions that the format cannot express, such as a
+rate limit. It may or may not apply to a packet that it matches, and nothing is assumed about when it
+does. The analyzer answers every question for all possibilities:
+
+- An invariant holds only if it holds whichever conditional rules apply. It is violated if some
+  possibility breaks it; the explanation then names the conditional rules that matter.
+- A query is answered with `allowed` or `denied` only if no possibility gives a matching packet the
+  other action.
+- A conditional rule never makes a later rule unreachable.
+- Redundant rules are not reported for a policy with conditional rules.
+
+For a question about one action it is enough to look at one possibility: the one in which exactly the
+conditional rules with that action apply. This is proved (`favoring_complete`).
+
 ## Matching
 
 A rule matches a packet when all five fields match. A field matches when the value is in at least
@@ -49,6 +65,7 @@ one of the listed entries.
 | `"10.0.0.1-10.0.0.9"` | the addresses from the first to the last, both included |
 | `"zone:NAME"` | the addresses of the zone |
 | `443`, `"8000-8010"` | one port; the ports from the first to the last, both included |
+| `47`, `"18-255"` | as a protocol, one protocol number; the numbers from the first to the last |
 
 `sourcePorts` and `destinationPorts` may only be used when every listed protocol is `tcp` or `udp`.
 If they are omitted, every port matches.
@@ -66,7 +83,7 @@ The machine-readable schema is `components.schemas.Policy` in
 | `description` | no | at most 500 characters |
 | `defaultAction` | yes | `allow` or `deny` |
 | `zones` | no | named address sets with a trust level |
-| `rules` | yes | `id`, `action`, `protocol`, `source`, `destination`; optionally `description`, `priority`, `sourcePorts`, `destinationPorts` |
+| `rules` | yes | `id`, `action`, `protocol`, `source`, `destination`; optionally `description`, `priority`, `conditional`, `sourcePorts`, `destinationPorts` |
 | `invariants` | no | a match condition, `expect`, and optionally `severity` (default `high`) |
 | `queries` | no | a match condition |
 
@@ -101,7 +118,7 @@ as trusted. An `internet` zone can therefore be declared as `0.0.0.0/0`.
 |---|---|
 | `violation` | An invariant that the policy declares does not hold. |
 | `defect` | A rule certainly has no effect. |
-| `risk` | Traffic is certainly allowed, and that is often a mistake. |
+| `risk` | Traffic is allowed, and that is often a mistake. If this depends on conditional rules, the explanation names them. |
 | `observation` | A fact that needs no action. |
 
 | Code | Class | Severity | Condition |
@@ -112,8 +129,8 @@ as trusted. An `internet` zone can therefore be declared as `0.0.0.0/0`.
 | `duplicate_rule` | defect | low | The rule is never used, and an earlier rule matches the same packets with the same action. |
 | `unreachable_rule` | defect | low | The rule is never used, and earlier rules give all of its packets the same action. |
 | `redundant_rule` | observation | info | The rule is used, but without it every packet would get the same action. |
-| `default_allow` | risk | medium | The default action is `allow`. |
-| `allow_everything` | risk | high | An effective rule allows every packet. |
+| `default_allow` | risk | medium | The default action is `allow`, and the rules do not match every packet. |
+| `allow_everything` | risk | high | An effective rule without further conditions allows every packet. |
 | `untrusted_to_trusted` | risk | medium | Some packet from an untrusted zone to a trusted zone is allowed. |
 | `sensitive_service_exposed` | risk | high | TCP to a port commonly used for administration or databases is allowed from an untrusted zone to a zone with more trust. |
 | `no_invariants` | observation | info | The policy declares no invariants. |

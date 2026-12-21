@@ -118,6 +118,22 @@ theorem test_iff {m : Matcher} {p : Packet} : m.test p = true ↔ m.Matches p :=
 instance (m : Matcher) (p : Packet) : Decidable (m.Matches p) :=
   decidable_of_iff _ test_iff
 
+/-- The condition that matches every packet. -/
+def everything : Matcher where
+  protocols := [⟨0, maxProtocol⟩]
+  source := [⟨0, maxAddress⟩]
+  destination := [⟨0, maxAddress⟩]
+  sourcePorts := [⟨0, maxPort⟩]
+  destinationPorts := [⟨0, maxPort⟩]
+
+theorem everything_test {p : Packet} (h : p.WellFormed) : everything.test p = true := by
+  rw [test_iff]
+  exact ⟨⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.protocol⟩,
+    ⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.source⟩,
+    ⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.destination⟩,
+    ⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.sourcePort⟩,
+    ⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.destinationPort⟩⟩
+
 /-- The condition as a finite union of boxes. -/
 def boxes (m : Matcher) : Region :=
   m.protocols.flatMap fun a => m.source.flatMap fun b => m.destination.flatMap fun c =>
@@ -202,6 +218,8 @@ structure Rule where
   description : String := ""
   action : Action
   matcher : Matcher
+  /-- Whether the rule has further conditions, about which nothing is known. -/
+  conditional : Bool := false
 deriving Repr, DecidableEq, Inhabited
 
 /-- The well-formed packets that satisfy a condition, as a region. -/

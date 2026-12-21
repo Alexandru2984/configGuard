@@ -230,9 +230,21 @@ private def ports (path key : String) (j : Json) : Decoder (Option (List Interva
   | none => return some [everyPort]
   | some v => oneOrMore s!"{path}/{key}" port v
 
-private def protocol (path : String) : Json → Decoder (Option Interval) :=
-  choice path [("any", ⟨0, maxProtocol⟩), ("tcp", .single Protocol.tcp),
-    ("udp", .single Protocol.udp), ("icmp", .single Protocol.icmp)]
+private def protocol (path : String) (j : Json) : Decoder (Option Interval) := do
+  match j with
+  | .num n =>
+    if 0 ≤ n && n ≤ maxProtocol then return some (.single n.toNat)
+  | .str "any" => return some ⟨0, maxProtocol⟩
+  | .str "tcp" => return some (.single Protocol.tcp)
+  | .str "udp" => return some (.single Protocol.udp)
+  | .str "icmp" => return some (.single Protocol.icmp)
+  | .str s =>
+    if let some (a, b) := splitPair "-" s then
+      if let (some lo, some hi) := (IPv4.parseDecimal 3 a, IPv4.parseDecimal 3 b) then
+        if lo ≤ hi && hi ≤ maxProtocol then return some ⟨lo, hi⟩
+  | _ => pure ()
+  schema path "invalid_value" s!"Expected any, tcp, udp, icmp, a protocol number from 0 to \
+    {maxProtocol} or a range such as \"18-255\"."
 
 private def matcherFields : List String :=
   ["protocol", "source", "destination", "sourcePorts", "destinationPorts"]
@@ -286,19 +298,25 @@ private def priority (path : String) (j : Json) : Decoder (Option (Option Nat)) 
 
 private def rule (zones : List Zone) (path : String) (j : Json) :
     Decoder (Option (Option Nat × Rule)) := do
-  let some j ← object path (["id", "description", "priority", "action"] ++ matcherFields)
+  let some j ← object path (["id", "description", "priority", "action", "conditional"] ++
+      matcherFields)
     ["id", "action", "protocol", "source", "destination"] j | return none
   let id? ← identifier s!"{path}/id" (j.field? "id" |>.getD .null)
   let description? ← optionalText path "description" Limits.descriptionLength j
   let priority? ← priority path j
   let action? ← action s!"{path}/action" (j.field? "action" |>.getD .null)
+  let conditional? ← match j.field? "conditional" with
+    | none => pure (some false)
+    | some (.bool b) => pure (some b)
+    | some _ => schema s!"{path}/conditional" "wrong_type" "Expected true or false."
   let matcher? ← matcher zones path j
   let some id := id? | return none
   let some description := description? | return none
   let some priority := priority? | return none
   let some action := action? | return none
+  let some conditional := conditional? | return none
   let some matcher := matcher? | return none
-  return some (priority, { id, description, action, matcher })
+  return some (priority, { id, description, action, matcher, conditional })
 
 private def severity (path : String) : Json → Decoder (Option Severity) :=
   choice path ([Severity.low, .medium, .high, .critical].map fun s => (s.name, s))

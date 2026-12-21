@@ -14,6 +14,7 @@ range.
 | The evaluator computes exactly the first-match specification | `evaluate_eq_iff` | `Eval.lean` |
 | Every packet gets a decision, and only one | `firstMatch_total`, `firstMatch_deterministic` | `Eval.lean` |
 | If no rule matches, the default action applies | `evaluate_of_no_match` | `Eval.lean` |
+| An action that a packet can get when some conditional rules apply is found by looking at one possibility | `favoring_complete` | `Eval.lean` |
 | Ordering by priority keeps all rules and sorts them | `orderByPriority_perm`, `orderByPriority_sorted` | `Policy.lean` |
 | A prefix contains the addresses that agree on its leading bits, and no others | `mem_toInterval_iff_bits` | `IPv4.lean` |
 | Cutting one box out of another is exact | `Box.mem_diff` | `Box.lean` |

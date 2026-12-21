@@ -52,7 +52,7 @@ proofs. For the command line tool alone, see [development](docs/development.md).
 
 ## Status
 
-Version 0.1.0, running at <https://config.micutu.com>. There are no user accounts. Anyone can use the
+Version 0.2.0, running at <https://config.micutu.com>. There are no user accounts. Anyone can use the
 service within its rate limits.
 
 ## Documentation

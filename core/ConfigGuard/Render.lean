@@ -10,7 +10,7 @@ The shapes produced here are the public contract described in `api/openapi.yaml`
 namespace ConfigGuard
 
 /-- Version of the analysis engine. -/
-def engineVersion : String := "0.1.0"
+def engineVersion : String := "0.2.0"
 
 namespace Render
 
@@ -85,12 +85,14 @@ private def rule (entry : Rule × RuleStatus) : Json := .obj #[
   ("id", entry.1.id),
   ("description", entry.1.description),
   ("action", entry.1.action.name),
+  ("conditional", entry.1.conditional),
   ("status", entry.2.name)]
 
 def report (r : Report) : Json := .obj #[
   ("engineVersion", engineVersion),
   ("schemaVersion", schemaVersion),
   ("policyName", r.policyName),
+  ("policyDescription", r.policyDescription),
   ("defaultAction", r.defaultAction.name),
   ("complete", r.inconclusive.isEmpty),
   ("inconclusive", .ofList .str r.inconclusive),

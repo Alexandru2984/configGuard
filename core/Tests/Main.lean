@@ -16,6 +16,7 @@ def main (args : List String) : IO UInt32 := do
     ("addresses", addresses), ("prefixes", prefixes), ("json", json), ("rejected", rejected),
     ("accepted", accepted), ("evaluation", evaluation fixtures),
     ("golden", golden fixtures update), ("limits", limits),
+    ("conditional", conditionalPolicies 1 600),
     ("properties-1", randomPolicies 1 1500), ("properties-2", randomPolicies 2 1500),
     ("properties-3", randomPolicies 3 1500), ("properties-4", randomPolicies 4 1500)]
   for name in wanted do

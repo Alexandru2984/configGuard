@@ -53,6 +53,8 @@ export interface RuleResult {
   id: string;
   description: string;
   action: Action;
+  /** The rule has further conditions, so it may or may not apply. */
+  conditional: boolean;
   status: RuleStatus;
 }
 
@@ -60,6 +62,7 @@ export interface Report {
   engineVersion: string;
   schemaVersion: number;
   policyName: string;
+  policyDescription: string;
   defaultAction: Action;
   complete: boolean;
   inconclusive: string[];

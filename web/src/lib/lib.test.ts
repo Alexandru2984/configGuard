@@ -15,6 +15,7 @@ describe("traceOf", () => {
     id,
     description: "",
     action: "allow",
+    conditional: false,
     status: "effective",
   }));
   const evidence = (decidedBy: string | null): Evidence => ({

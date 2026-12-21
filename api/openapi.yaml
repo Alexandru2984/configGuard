@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: ConfigGuard API
-  version: 0.1.0
+  version: 0.2.0
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -151,8 +151,14 @@ components:
         `any`, an IPv4 address, a prefix (`10.0.0.0/8`), a range (`10.0.0.1-10.0.0.9`) or
         `zone:NAME`.
     Protocols:
-      $ref: "#/components/schemas/OneOrMoreStrings"
-      description: "`any`, `tcp`, `udp` or `icmp`."
+      description: "`any`, `tcp`, `udp`, `icmp`, a protocol number or a range of them (`18-255`)."
+      oneOf:
+        - { type: integer, minimum: 0, maximum: 255 }
+        - { type: string }
+        - type: array
+          minItems: 1
+          maxItems: 64
+          items: { type: [integer, string] }
     Ports:
       description: A port, a range (`8000-8010`) or `any`. Requires protocol `tcp` or `udp`.
       oneOf:
@@ -180,6 +186,10 @@ components:
         description: { type: string, maxLength: 500 }
         priority: { type: integer, minimum: 0, maximum: 1000000 }
         action: { $ref: "#/components/schemas/Action" }
+        conditional:
+          type: boolean
+          default: false
+          description: Whether the rule has further conditions, so that it may or may not apply.
         protocol: { $ref: "#/components/schemas/Protocols" }
         source: { $ref: "#/components/schemas/Addresses" }
         destination: { $ref: "#/components/schemas/Addresses" }
@@ -355,6 +365,7 @@ components:
         - engineVersion
         - schemaVersion
         - policyName
+        - policyDescription
         - defaultAction
         - complete
         - inconclusive
@@ -367,6 +378,7 @@ components:
         engineVersion: { type: string }
         schemaVersion: { type: integer }
         policyName: { type: string }
+        policyDescription: { type: string }
         defaultAction: { $ref: "#/components/schemas/Action" }
         complete:
           type: boolean
@@ -409,11 +421,12 @@ components:
           items:
             type: object
             additionalProperties: false
-            required: [id, description, action, status]
+            required: [id, description, action, conditional, status]
             properties:
               id: { type: string }
               description: { type: string }
               action: { $ref: "#/components/schemas/Action" }
+              conditional: { type: boolean }
               status: { type: string, enum: [effective, unreachable, redundant, inconclusive] }
         work:
           type: object

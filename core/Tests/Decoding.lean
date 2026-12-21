@@ -56,6 +56,13 @@ def rejected : TestM Unit := do
     (withRule [("actoin", "\"deny\"")], "unknown_field", "/rules/0"),
     (withRule [("priority", "-1")], "invalid_value", "/rules/0/priority"),
     (withRule [("protocol", "\"sctp\"")], "invalid_value", "/rules/0/protocol"),
+    (withRule [("protocol", "256")], "invalid_value", "/rules/0/protocol"),
+    (withRule [("protocol", "\"9-7\"")], "invalid_value", "/rules/0/protocol"),
+    (withRule [("protocol", "47"), ("destinationPorts", "80")], "ports_without_tcp_or_udp",
+      "/rules/0"),
+    (withRule [("conditional", "1")], "wrong_type", "/rules/0/conditional"),
+    (document [("invariants", s!"[{rule [("conditional", "true")]}]")], "unknown_field",
+      "/invariants/0"),
     (withRule [("protocol", "[]")], "empty_list", "/rules/0/protocol"),
     (withRule [("source", "null")], "wrong_type", "/rules/0/source"),
     (withRule [("source", "\"zone:nope\"")], "unknown_zone", "/rules/0/source"),
@@ -115,5 +122,13 @@ def accepted : TestM Unit := do
     (some { base with destinationPorts := [⟨0, 0⟩, ⟨65535, 65535⟩, ⟨1, 2⟩, ⟨0, 65535⟩] })
   equal "protocols" (matcher [("protocol", "[\"any\",\"icmp\"]")])
     (some { base with protocols := [⟨0, 255⟩, ⟨1, 1⟩] })
+  equal "protocol numbers" (matcher [("protocol", "[47,\"7-16\"]")])
+    (some { base with protocols := [⟨47, 47⟩, ⟨7, 16⟩] })
+  let conditional (value : String) : Option Bool :=
+    match readPolicy (withRule [("conditional", value)]).toUTF8 with
+    | .ok { rules := [r], .. } => some r.conditional
+    | _ => none
+  equal "conditional" (conditional "true") (some true)
+  equal "not conditional" (conditional "false") (some false)
 
 end Tests

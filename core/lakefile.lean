@@ -2,7 +2,7 @@ import Lake
 open Lake DSL System
 
 package configguard where
-  version := v!"0.1.0"
+  version := v!"0.2.0"
   leanOptions := #[⟨`autoImplicit, false⟩, ⟨`relaxedAutoImplicit, false⟩]
 
 /-- The verified engine. It has no dependencies besides Lean itself. -/

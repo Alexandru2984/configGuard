@@ -81,6 +81,7 @@ def RuleStatus.name : RuleStatus → String
 
 structure Report where
   policyName : String
+  policyDescription : String
   defaultAction : Action
   /-- Rules in evaluation order. -/
   rules : List (Rule × RuleStatus)
@@ -116,24 +117,37 @@ private def add (f : Finding) : AnalyzeM Unit :=
 private def unanswered (what : String) : AnalyzeM Unit :=
   modify fun s => { s with inconclusive := s.inconclusive.push what }
 
-private def evidence (p : Policy) (packet : Packet) : Evidence where
+/-- What `rules` do with a packet. -/
+private def evidence (p : Policy) (rules : List Rule) (packet : Packet) : Evidence where
   packet
-  action := evaluate p.defaultAction p.rules packet
-  rule := (decidingRule p.rules packet).map (·.id)
+  action := evaluate p.defaultAction rules packet
+  rule := (decidingRule rules packet).map (·.id)
 
 private def deciderName (e : Evidence) : String :=
   match e.rule with
   | some id => s!"rule '{id}'"
   | none => "the default action"
 
+/-- Names the conditional rules on which the evidence depends. -/
+private def caveat (p : Policy) (e : Evidence) : String :=
+  let before := p.rules.takeWhile (some ·.id != e.rule)
+  let decider := p.rules.filter (some ·.id == e.rule)
+  let open' := (before ++ decider).filter fun r => r.conditional && r.matcher.test e.packet
+  match open'.map fun r => s!"'{r.id}'" with
+  | [] => ""
+  | [id] => s!" This depends on the conditional rule {id}."
+  | ids => s!" This depends on conditional rules: {", ".intercalate (ids.take 3)}\
+      {if ids.length > 3 then " and more" else ""}."
+
 private def checkInvariant (p : Policy) (i : Invariant) : AnalyzeM Status := do
-  match ← spend (findPacket p.defaultAction i.expect.opposite p.rules i.matcher) with
+  let rules := favoring i.expect.opposite p.rules
+  match ← spend (findPacket p.defaultAction i.expect.opposite rules i.matcher) with
   | .absent => return .holds
   | .exhausted =>
     unanswered s!"invariant '{i.id}'"
     return .inconclusive
   | .found packet =>
-    let e := evidence p packet
+    let e := evidence p rules packet
     let (happens, wanted) := match i.expect with
       | .deny => ("allowed", "denied")
       | .allow => ("denied", "allowed")
@@ -141,7 +155,7 @@ private def checkInvariant (p : Policy) (i : Invariant) : AnalyzeM Status := do
       code := "invariant_violated", severity := i.severity, kind := .violation
       title := s!"Invariant '{i.id}' is violated"
       explanation := s!"All matching traffic must be {wanted}, but the packet shown as evidence is \
-        {happens} by {deciderName e}."
+        {happens} by {deciderName e}.{caveat p e}"
       remediation := match i.expect with
         | .deny => s!"Narrow {deciderName e}, or put a deny rule for this traffic before it."
         | .allow => s!"Put an allow rule for this traffic before {deciderName e}, or narrow it."
@@ -170,12 +184,12 @@ private def deciders (region : Region) : List Rule → AnalyzeM (List String)
 /-- Most rule identifiers listed in one finding. -/
 private def maxListed : Nat := 10
 
-/-- Explains a rule that is never the first match, given the rules before it. -/
+/-- Explains a rule that is never the first match, given the unconditional rules before it. -/
 private def unreachable (p : Policy) (earlier : List Rule) (r : Rule) : AnalyzeM Unit := do
   -- With the rule's own action as default, only packets decided by `earlier` can be found.
   let conflict ← spend (findPacket r.action r.action.opposite earlier r.matcher)
   let e? := match conflict with
-    | .found packet => some (evidence p packet)
+    | .found packet => some (evidence p earlier packet)
     | _ => none
   let severity := match e?, r.action with
     | some _, .deny => Severity.high
@@ -227,14 +241,32 @@ private def unreachable (p : Policy) (earlier : List Rule) (r : Rule) : AnalyzeM
         rules := r.id :: listed }
       unless known do unanswered s!"conflicts of rule '{r.id}'"
 
+/-- The unreachable, the redundant and the unresolved rules. -/
+private def uselessRules (p : Policy) : AnalyzeM (List Rule × List Rule × List Rule) := do
+  if p.rules.all (!·.conditional) then
+    let (first, second) ← spend fun fuel =>
+      let out := prune p.defaultAction fuel p.rules
+      (out.2.fuel, out)
+    return (first.dropped, second.dropped, first.unresolved ++ second.unresolved)
+  -- A conditional rule does not make later ones unreachable. Redundancy would have to be checked
+  -- for every combination of conditional rules, so it is not reported.
+  let mut kept := #[]
+  let mut dead := #[]
+  let mut unknown := #[]
+  for r in p.rules do
+    let answer ← spend (covered · kept.toList r.matcher)
+    if answer = .yes then dead := dead.push r
+    else
+      if answer = .unknown then unknown := unknown.push r
+      unless r.conditional do kept := kept.push r
+  return (dead.toList, [], unknown.toList)
+
 private def checkRules (p : Policy) : AnalyzeM (List (Rule × RuleStatus)) := do
-  let (first, second) ← spend fun fuel =>
-    let out := prune p.defaultAction fuel p.rules
-    (out.2.fuel, out)
   let ids (rules : List Rule) : Std.HashSet String := .ofList (rules.map (·.id))
-  let dead := ids first.dropped
-  let extra := ids second.dropped
-  let unknown := ids (first.unresolved ++ second.unresolved)
+  let (dead, extra, unknown) ← uselessRules p
+  let dead := ids dead
+  let extra := ids extra
+  let unknown := ids unknown
   let mut earlier := #[]
   let mut out := #[]
   for r in p.rules do
@@ -255,7 +287,7 @@ private def checkRules (p : Policy) : AnalyzeM (List (Rule × RuleStatus)) := do
       out := out.push (r, .inconclusive)
     else
       out := out.push (r, .effective)
-    earlier := earlier.push r
+    unless r.conditional do earlier := earlier.push r
   return out.toList
 
 /-- `is` without `js`, for one-dimensional interval lists. -/
@@ -276,18 +308,17 @@ def sensitiveServices : List (Nat × String) :=
 
 private def checkBroadRules (p : Policy) (statuses : List (Rule × RuleStatus)) :
     AnalyzeM Unit := do
-  if p.defaultAction = .allow then
+  -- With a final rule that matches everything, the default action never applies.
+  if p.defaultAction = .allow &&
+      (← spend (covered · (p.rules.filter (!·.conditional)) .everything)) ≠ .yes then
     add {
       code := "default_allow", severity := .medium, kind := .risk
       title := "Traffic without a matching rule is allowed"
       explanation := "The default action is allow, so anything the rules forget is let through."
       remediation := "Use deny as the default action and allow the required traffic explicitly." }
   for (r, status) in statuses do
-    if r.action = .allow && status = .effective then
-      let everything : Matcher := {
-        protocols := [⟨0, maxProtocol⟩], source := anywhere, destination := anywhere,
-        sourcePorts := anyPort, destinationPorts := anyPort }
-      if (← spend (covered · [r] everything)) = .yes then
+    if r.action = .allow && !r.conditional && status = .effective then
+      if (← spend (covered · [r] .everything)) = .yes then
         add {
           code := "allow_everything", severity := .high, kind := .risk
           title := s!"Rule '{r.id}' allows all traffic"
@@ -305,22 +336,23 @@ private def checkZones (p : Policy) : AnalyzeM Unit := do
   if low.isEmpty then return
   let source ← without (low.flatMap (·.addresses)) (high.flatMap (·.addresses))
   if source.isEmpty then return
+  let rules := favoring .allow p.rules
   let base : Matcher := {
     protocols := [⟨0, maxProtocol⟩], source, destination := anywhere,
     sourcePorts := anyPort, destinationPorts := anyPort }
   for z in high do
     if z.trust = .trusted then
-      match ← spend (findPacket p.defaultAction .allow p.rules
+      match ← spend (findPacket p.defaultAction .allow rules
           { base with destination := z.addresses }) with
       | .absent => pure ()
       | .exhausted => unanswered s!"exposure of zone '{z.name}'"
       | .found packet =>
-        let e := evidence p packet
+        let e := evidence p rules packet
         add {
           code := "untrusted_to_trusted", severity := .medium, kind := .risk
           title := s!"Untrusted zones can reach trusted zone '{z.name}'"
           explanation := s!"At least one connection is possible: the packet shown as evidence is \
-            allowed by {deciderName e}."
+            allowed by {deciderName e}.{caveat p e}"
           remediation := "Route the access through a restricted zone, or declare an invariant that \
             records the exception."
           rules := e.rule.toList, subject := some z.name, evidence := some e }
@@ -329,25 +361,27 @@ private def checkZones (p : Policy) : AnalyzeM Unit := do
   let mut exposed := #[]
   let mut first : Option Evidence := none
   for (port, service) in sensitiveServices do
-    match ← spend (findPacket p.defaultAction .allow p.rules { base with
+    match ← spend (findPacket p.defaultAction .allow rules { base with
         protocols := [.single Protocol.tcp], destination, destinationPorts := [.single port] }) with
     | .absent => pure ()
     | .exhausted => unanswered s!"exposure of {service}"
     | .found packet =>
       exposed := exposed.push s!"{service} ({port})"
-      if first.isNone then first := some (evidence p packet)
+      if first.isNone then first := some (evidence p rules packet)
   if let some e := first then
     add {
       code := "sensitive_service_exposed", severity := .high, kind := .risk
       title := "Sensitive services are reachable from untrusted zones"
       explanation := s!"Reachable over TCP: {", ".intercalate exposed.toList}. The evidence shows \
-        the first one, allowed by {deciderName e}."
+        the first one, allowed by {deciderName e}.{caveat p e}"
       remediation := "Allow these ports only from the networks that administer or use them."
       rules := e.rule.toList, evidence := some e }
 
 private def checkQuery (p : Policy) (q : Query) : AnalyzeM QueryResult := do
-  let allowed ← spend (findPacket p.defaultAction .allow p.rules q.matcher)
-  let denied ← spend (findPacket p.defaultAction .deny p.rules q.matcher)
+  let search (target : Action) :=
+    spend (findPacket p.defaultAction target (favoring target p.rules) q.matcher)
+  let allowed ← search .allow
+  let denied ← search .deny
   if allowed == .exhausted || denied == .exhausted then unanswered s!"query '{q.id}'"
   return { id := q.id, description := q.description, allowed, denied }
 
@@ -366,7 +400,7 @@ private def run (p : Policy) : AnalyzeM Report := do
       remediation := "Declare the isolation and availability requirements of the network." }
   let s ← get
   return {
-    policyName := p.name, defaultAction := p.defaultAction, rules, invariants, queries
+    policyName := p.name, policyDescription := p.description, defaultAction := p.defaultAction, rules, invariants, queries
     findings := s.findings.toList.mergeSort fun a b => a.severity.rank ≥ b.severity.rank
     inconclusive := s.inconclusive.toList, work := workLimit - s.fuel }
 

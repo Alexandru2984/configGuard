@@ -22,8 +22,9 @@ server {
     # error messages with request lines, and no temporary files for requests or responses.
     access_log off;
     error_log /var/log/nginx/error.log crit;
-    client_max_body_size 300k;
-    client_body_buffer_size 300k;
+    # More than the container accepts, so that its error message in JSON is used for most requests.
+    client_max_body_size 512k;
+    client_body_buffer_size 512k;
     proxy_max_temp_file_size 0;
 
     if ($from_cloudflare_origin = 0) {

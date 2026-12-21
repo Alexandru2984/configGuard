@@ -28,6 +28,7 @@ test("sends security headers", async ({ request }) => {
     expect(headers["content-security-policy"]).not.toContain("unsafe");
     expect(headers["x-content-type-options"]).toBe("nosniff");
     expect(headers["referrer-policy"]).toBe("no-referrer");
+    expect(headers["cache-control"]).toContain("no-transform");
     expect(headers.server).not.toMatch(/\d/);
   }
   const api = (await request.get("/api/v1/health")).headers();

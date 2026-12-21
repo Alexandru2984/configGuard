@@ -1,0 +1,33 @@
+# Lean / Lake
+.lake/
+core/build/
+
+# Node / frontend
+node_modules/
+web/dist/
+web/coverage/
+web/playwright-report/
+web/test-results/
+*.tsbuildinfo
+
+# Secrets and runtime configuration
+.env
+.env.*
+!.env.example
+deploy/secrets/
+*.pem
+*.key
+
+# User data and generated output
+backups/
+*.dump
+*.sql.gz
+reports/
+*.log
+
+# Editors, OS and local agent state
+.DS_Store
+.idea/
+.vscode/
+.claude/
+.codex/

@@ -1,107 +1,119 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Link } from "wouter";
 import sample from "../../../fixtures/expected/misconfigured.json";
 import type { Report } from "../api/types";
 import { PacketTrace } from "../components/PacketTrace";
-import { SeverityTag } from "../components/SeverityTag";
+import { annotate } from "../lib/annotate";
+import { ruleNumbers } from "../lib/labels";
 
 /** Unedited output of the engine for the misconfigured example. */
 const report = sample as unknown as Report;
-const example = report.findings.find((f) => f.code === "shadowed_rule");
+
+const evidenceOf = (code: string, subject: string) =>
+  report.findings.find((f) => f.code === code && (f.subject ?? f.rules[0]) === subject)?.evidence;
+
+const packets = [
+  {
+    label: "VPN from the internet",
+    evidence: evidenceOf("contradictory_rule", "deny-vpn"),
+    outcome: "Rule 5 was written to block this. Rule 3 lets it in first.",
+  },
+  {
+    label: "SSH from the internet to the DMZ",
+    evidence: evidenceOf("invariant_violated", "no-public-ssh"),
+    outcome: "Rule 2 should block this, but rule 1 comes first.",
+  },
+  {
+    label: "VPN from the DMZ to the internal network",
+    evidence: evidenceOf("invariant_violated", "internal-isolated"),
+    outcome: "The internal network should be isolated from the DMZ. Rule 3 opens it.",
+  },
+];
 
 export function Home() {
   return (
     <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-      <section className="grid items-center gap-10 py-12 lg:grid-cols-[1.05fr_1fr] lg:py-20">
+      <section className="grid gap-x-16 gap-y-10 py-10 lg:grid-cols-[1fr_1.05fr] lg:py-16">
         <div>
-          <h1 className="text-4xl font-bold leading-[1.1] tracking-tight sm:text-5xl">
-            See what your firewall rules actually do
+          <h1 className="text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl">
+            Find the firewall rules that never run
           </h1>
-          <p className="mt-5 max-w-xl text-lg leading-relaxed text-soft">
-            ConfigGuard reads an ordered list of allow and deny rules. It finds the rules that never
-            take effect and the requirements that do not hold, and shows a packet that proves it.
+          <p className="mt-5 max-w-lg text-lg leading-relaxed">
+            ConfigGuard reads your rules in order and checks every possible IPv4 packet against
+            them. It shows which rules have no effect, which of your requirements do not hold, and
+            the packet that gets through.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link
-              href="/analyze?sample=misconfigured"
-              className="button button-primary px-5 py-2.5"
+              href="/analyze?sample=blank"
+              className="button button-primary min-h-11 px-5 text-base"
             >
-              Try the example
+              Check your rules
             </Link>
-            <Link href="/analyze?sample=blank" className="button px-5 py-2.5">
-              Start with your own policy
+            <Link href="/analyze?sample=misconfigured" className="button min-h-11 px-5 text-base">
+              Open this example
             </Link>
           </div>
         </div>
-        {example?.evidence && (
-          <div className="min-w-0 rounded-xl border border-line bg-panel p-5">
-            <p className="flex items-start gap-2.5 font-semibold leading-snug">
-              <SeverityTag severity={example.severity} />
-              {example.title}
-            </p>
-            <p className="mt-2 text-sm leading-relaxed text-soft">
-              It was meant to keep SSH closed. This packet gets through anyway:
-            </p>
-            <div className="mt-4">
-              <PacketTrace
-                evidence={example.evidence}
-                rules={report.rules}
-                defaultAction={report.defaultAction}
-              />
-            </div>
-          </div>
-        )}
+        <Example />
       </section>
 
-      <section aria-labelledby="checks" className="border-t border-line py-12">
-        <h2 id="checks" className="text-2xl font-bold">
-          What it checks
+      <section aria-labelledby="answers" className="border-t border-line py-10">
+        <h2 id="answers" className="text-2xl font-bold">
+          What it says about this example
         </h2>
-        <dl className="mt-6 grid gap-x-10 gap-y-6 sm:grid-cols-2">
-          <Check term="Your requirements">
-            State that a network must stay unreachable or a service must stay available. Every
-            packet that could break the rule is considered, not a sample.
-          </Check>
-          <Check term="Rules without effect">
-            Duplicates, contradictions and rules shadowed by any combination of earlier rules.
-            Overlap alone is not reported, because order often makes it intentional.
-          </Check>
-          <Check term="Reachability questions">
-            Ask whether some traffic is allowed, denied or both, and get an example of each.
-          </Check>
-          <Check term="Common risks">
-            Databases and remote administration open to untrusted networks, and rules that allow
-            everything.
-          </Check>
+        <dl className="mt-5">
+          <Answer question="Do my requirements hold?">
+            No.{" "}
+            {report.invariants.map((i, n) => (
+              <span key={i.id}>
+                {n > 0 && ", "}
+                <code>{i.id}</code> is broken by {ruleNumbers([positionOf(i.evidence?.decidedBy)])}
+              </span>
+            ))}
+            .
+          </Answer>
+          <Answer question="Which rules never run?">
+            {capital(ruleNumbers(positions("unreachable"), 8))}. Together, earlier rules match all
+            of their traffic.
+          </Answer>
+          <Answer question="What can be deleted without changing anything?">
+            {capital(ruleNumbers(positions("unreachable").concat(positions("redundant")), 8))}, all
+            at the same time.
+          </Answer>
+          <Answer question="What can the internet reach?">
+            SSH and other administration and database ports in the DMZ, and one port in the internal
+            network.
+          </Answer>
         </dl>
       </section>
 
-      <section aria-labelledby="trust" className="border-t border-line py-12">
+      <section aria-labelledby="trust" className="border-t border-line py-10">
         <h2 id="trust" className="text-2xl font-bold">
-          What you can rely on
+          How far you can trust it
         </h2>
-        <div className="mt-6 grid gap-10 md:grid-cols-2">
+        <div className="mt-5 grid gap-x-16 gap-y-8 md:grid-cols-2">
           <div>
             <h3 className="font-semibold">Proved in Lean 4</h3>
-            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed">
-              <li>The evaluator implements first-match semantics.</li>
-              <li>Every example packet really gets the action shown.</li>
-              <li>An invariant reported as holding holds for every packet of the model.</li>
-              <li>Removing all rules reported as unused or redundant changes no decision.</li>
+            <ul className="mt-2 space-y-2 leading-relaxed">
+              <li>The first rule that matches decides, for every packet.</li>
+              <li>Every packet shown really gets the action shown.</li>
+              <li>If an invariant is said to hold, no packet of the model breaks it.</li>
+              <li>Deleting all unused and redundant rules together changes no decision.</li>
             </ul>
           </div>
           <div>
             <h3 className="font-semibold">Not proved</h3>
-            <ul className="mt-3 list-disc space-y-2 pl-5 leading-relaxed">
-              <li>Reading the JSON document, the web service and this page. They are tested.</li>
-              <li>That your firewall behaves like the policy you enter here.</li>
+            <ul className="mt-2 space-y-2 leading-relaxed">
+              <li>Reading your document, the web service and this page. They are tested.</li>
+              <li>That your firewall behaves like the policy you enter.</li>
               <li>Anything about IPv6, connection state, NAT or application traffic.</li>
             </ul>
           </div>
         </div>
         <p className="mt-6">
           <Link href="/docs" className="link">
-            Read how policies are evaluated
+            How policies are evaluated
           </Link>
         </p>
       </section>
@@ -109,11 +121,65 @@ export function Home() {
   );
 }
 
-function Check({ term, children }: { term: string; children: ReactNode }) {
+/** The example policy with a choice of packets, each followed to the rule that decides it. */
+function Example() {
+  const [chosen, setChosen] = useState(0);
+  const packet = packets[chosen];
+  if (!packet?.evidence) return null;
   return (
-    <div>
-      <dt className="font-semibold">{term}</dt>
-      <dd className="mt-1 max-w-prose leading-relaxed text-soft">{children}</dd>
+    <div className="min-w-0">
+      <fieldset>
+        <legend className="font-semibold">Send a packet through these eight rules</legend>
+        <div className="mt-2 space-y-0.5">
+          {packets.map((p, i) => (
+            <label key={p.label} className="flex cursor-pointer items-center gap-2.5 py-1">
+              <input
+                type="radio"
+                name="packet"
+                checked={i === chosen}
+                onChange={() => setChosen(i)}
+                className="size-4 accent-ink"
+              />
+              {p.label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="mt-4 bg-sunken p-4 sm:p-5">
+        <PacketTrace
+          key={chosen}
+          full
+          evidence={packet.evidence}
+          rules={report.rules}
+          defaultAction={report.defaultAction}
+        />
+      </div>
+      <p aria-live="polite" className="mt-3 font-semibold">
+        {packet.outcome}
+      </p>
+    </div>
+  );
+}
+
+function positions(status: string): number[] {
+  return annotate(report)
+    .rules.filter((r) => r.rule.status === status)
+    .map((r) => r.position);
+}
+
+function positionOf(id: string | null | undefined): number {
+  return report.rules.findIndex((r) => r.id === id) + 1;
+}
+
+function capital(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function Answer({ question, children }: { question: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-16 gap-y-1 border-b border-line py-3.5 last:border-0 md:grid-cols-[1fr_1.6fr]">
+      <dt className="font-semibold">{question}</dt>
+      <dd className="leading-relaxed">{children}</dd>
     </div>
   );
 }

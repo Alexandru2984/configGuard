@@ -1,0 +1,83 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck core/test.sh deploy/*.sh
+
+  # Building the API image compiles the proofs, audits the axioms and runs the engine tests.
+  stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: ./deploy/init-secrets.sh
+      - run: docker compose --progress plain build
+      - run: docker compose up --detach --wait --wait-timeout 120
+      - name: Migrations can run again
+        run: docker compose run --rm migrate
+      - name: Install test tools
+        working-directory: web
+        run: npm ci && npx playwright install --with-deps --only-shell chromium
+      - name: API contract, with and without storage
+        working-directory: web
+        run: |
+          address() { docker inspect configguard-api-1 --format '{{(index .NetworkSettings.Networks "configguard_app").IPAddress}}'; }
+          CONFIGGUARD_STORAGE=true CONFIGGUARD_URL="http://$(address):8080" npm run test:api
+          CONFIGGUARD_STORAGE=false docker compose up --detach --wait api
+          CONFIGGUARD_STORAGE=false CONFIGGUARD_URL="http://$(address):8080" npm run test:api
+          docker compose up --detach --wait
+      - name: Browser and proxy tests
+        working-directory: web
+        run: npm run test:e2e
+      - name: Backup and restore
+        run: ./deploy/test-restore.sh
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail 100

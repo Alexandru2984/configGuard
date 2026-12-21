@@ -52,7 +52,8 @@ private def described (id description : String) : Fields :=
 private def rule (zones : List Zone) (r : Rule) : Json :=
   let action : Fields := #[("action", r.action.name)]
   let conditional : Fields := if r.conditional then #[("conditional", true)] else #[]
-  .obj (described r.id r.description ++ action ++ conditional ++ matcher zones r.matcher)
+  let condition : Fields := if r.condition.isEmpty then #[] else #[("condition", r.condition)]
+  .obj (described r.id r.description ++ action ++ conditional ++ condition ++ matcher zones r.matcher)
 
 private def trust : Trust → String
   | .untrusted => "untrusted"

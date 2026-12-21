@@ -215,6 +215,12 @@ components:
           type: boolean
           default: false
           description: Whether the rule has further conditions, so that it may or may not apply.
+        condition:
+          type: string
+          maxLength: 500
+          description: >
+            What the further conditions are. The text is not interpreted, but equal texts stand for equal
+            conditions. Only allowed with `conditional`.
         protocol: { $ref: "#/components/schemas/Protocols" }
         source: { $ref: "#/components/schemas/Addresses" }
         destination: { $ref: "#/components/schemas/Addresses" }

@@ -63,7 +63,8 @@ on. The description contains the original text and the calls that lead to the ru
 All other conditions, such as `-m limit`, `-m recent`, `-m set`, `-m owner`, `--icmp-type` or the
 ports of SCTP, make a rule [conditional](policy-semantics.md#conditional-rules): it may or may not
 apply. So does the target `NFQUEUE`, for which a program decides. After a `RETURN` with such a
-condition, all later rules of the chain are conditional.
+condition, all later rules of the chain are conditional. The field `condition` of such a rule contains
+the text of all conditions on which it depends.
 
 Nothing is assumed about these conditions, so a rate-limited `ACCEPT` counts as open when the question
 is what can get in, and as closed when the question is what is guaranteed to get in.

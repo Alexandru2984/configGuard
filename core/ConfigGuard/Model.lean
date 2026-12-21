@@ -220,6 +220,8 @@ structure Rule where
   matcher : Matcher
   /-- Whether the rule has further conditions, about which nothing is known. -/
   conditional : Bool := false
+  /-- What the further conditions say. The text has no meaning here, but the same text means the same. -/
+  condition : String := ""
 deriving Repr, DecidableEq, Inhabited
 
 /-- The well-formed packets that satisfy a condition, as a region. -/

@@ -176,12 +176,21 @@ structure Condition where
   matcher : Matcher
   /-- The number of the part that is outside the model. -/
   unknown : Option Nat := none
+  /--
+  Tells the unknown parts of different conditions apart. For `leave`, whose whole condition can end up
+  outside the model, it stands for the whole condition.
+  -/
+  text : String := ""
 deriving Repr, Inhabited
 
 def Condition.holds (w : World) (c : Condition) (p : Packet) : Bool :=
   c.matcher.test p && match c.unknown with
     | none => true
     | some n => w n p
+
+/-- The texts on which a rule with this condition depends, given those of the rules that lead to it. -/
+def Condition.because (c : Condition) (before : List String) : List String :=
+  if c.unknown.isNone then before else c.text :: before
 
 /-- A chain with the chains that it calls. -/
 inductive Chain
@@ -216,20 +225,25 @@ def small (ctx : List Matcher) : Bool :=
 
 /--
 The rules of a chain for the packets of `ctx`. `certain` tells whether all of these packets get here.
-If they may not, or if the context would become too large, the rules are conditional.
+If they may not, or if the context would become too large, the rules are conditional. `because` collects
+the texts of the conditions on which that depends.
 -/
-def flatten : Chain → (ctx : List Matcher) → (certain : Bool) → List Rule
-  | done, _, _ => []
-  | decide c action id description rest, ctx, certain =>
+def flatten : Chain → (ctx : List Matcher) → (certain : Bool) → (because : List String := []) →
+    List Rule
+  | done, _, _, _ => []
+  | decide c action id description rest, ctx, certain, because =>
+    let condition := "; ".intercalate (c.because because).reverse
     (meet ctx c.matcher).map (fun matcher =>
-        { id, description, action, matcher, conditional := !(certain && c.unknown.isNone) }) ++
-      rest.flatten ctx certain
-  | leave c rest, ctx, certain =>
+        { id, description, action, matcher, condition
+          conditional := !(certain && c.unknown.isNone) }) ++
+      rest.flatten ctx certain because
+  | leave c rest, ctx, certain, because =>
     let remaining := without ctx c.matcher
-    if c.unknown.isNone && small remaining then rest.flatten remaining certain
-    else rest.flatten ctx false
-  | call c body rest, ctx, certain =>
-    body.flatten (meet ctx c.matcher) (certain && c.unknown.isNone) ++ rest.flatten ctx certain
+    if c.unknown.isNone && small remaining then rest.flatten remaining certain because
+    else rest.flatten ctx false (s!"not ({c.text})" :: because)
+  | call c body rest, ctx, certain, because =>
+    body.flatten (meet ctx c.matcher) (certain && c.unknown.isNone) (c.because because) ++
+      rest.flatten ctx certain because
 
 /-- The action of the first rule that matches. -/
 private def first (rules : List Rule) (p : Packet) : Option Action :=
@@ -254,9 +268,9 @@ private theorem favoring_append (target : Action) (a b : List Rule) :
 
 /-- The first rule among those made for one step of a chain. -/
 private theorem first_made (target : Action) (ctx : List Matcher) (action : Action)
-    (id description : String) (conditional : Bool) (p : Packet) :
+    (id description condition : String) (conditional : Bool) (p : Packet) :
     first (favoring target (ctx.map fun matcher =>
-        { id, description, action, matcher, conditional })) p =
+        { id, description, action, matcher, conditional, condition })) p =
       if within ctx p && (!conditional || action = target) then some action else none := by
   induction ctx with
   | nil => rfl
@@ -273,9 +287,9 @@ private theorem first_made (target : Action) (ctx : List Matcher) (action : Acti
 
 /-- Rules only match inside the context they were made for. -/
 private theorem first_outside {target : Action} {chain : Chain} {ctx : List Matcher}
-    {certain : Bool} {p : Packet} (h : within ctx p = false) :
-    first (favoring target (chain.flatten ctx certain)) p = none := by
-  induction chain generalizing ctx certain with
+    {certain : Bool} {because : List String} {p : Packet} (h : within ctx p = false) :
+    first (favoring target (chain.flatten ctx certain because)) p = none := by
+  induction chain generalizing ctx certain because with
   | done => rfl
   | decide c a id description rest ih =>
     simp only [flatten]
@@ -313,12 +327,12 @@ private theorem not_holds {w : World} {c : Condition} {p : Packet}
   simp [Condition.holds, h]
 
 private theorem permits (w : World) (a : Action) {chain : Chain} {ctx : List Matcher} {p : Packet}
-    (h : within ctx p = true) :
-    Permits a (chain.run w p) (first (favoring a (chain.flatten ctx false)) p) := by
-  induction chain generalizing ctx with
+    {because : List String} (h : within ctx p = true) :
+    Permits a (chain.run w p) (first (favoring a (chain.flatten ctx false because)) p) := by
+  induction chain generalizing ctx because with
   | done => exact ⟨by simp [run], Or.inl rfl⟩
   | decide c action id description rest ih =>
-    have := ih h
+    have := ih (because := because) h
     simp only [flatten, run]
     rw [favoring_append, first_append, first_made, within_meet, h]
     cases ht : c.matcher.test p with
@@ -348,20 +362,20 @@ private theorem permits (w : World) (a : Action) {chain : Chain} {ctx : List Mat
       rw [first_outside (by rw [within_meet, ht]; simp), not_holds ht]
       simpa using ihr h
     | true =>
-      obtain ⟨b1, b2⟩ := ihb (ctx := meet ctx c.matcher) (by rw [within_meet, h, ht]; rfl)
-      obtain ⟨r1, r2⟩ := ihr h
+      obtain ⟨b1, b2⟩ := ihb (ctx := meet ctx c.matcher) (because := c.because because) (by rw [within_meet, h, ht]; rfl)
+      obtain ⟨r1, r2⟩ := ihr (because := because) h
       refine ⟨?_, by rcases b2 with b | b <;> simp [b, r2]⟩
       split <;> intro hr
       · cases hb : body.run w p <;> rcases b2 with b | b <;> simp_all
       · rcases b2 with b | b <;> simp_all
 
 private theorem covers (w : World) (a : Action) {chain : Chain} {ctx : List Matcher} {p : Packet}
-    (h : within ctx p = true) :
-    Covers a (chain.run w p) (first (favoring a (chain.flatten ctx true)) p) := by
-  induction chain generalizing ctx with
+    {because : List String} (h : within ctx p = true) :
+    Covers a (chain.run w p) (first (favoring a (chain.flatten ctx true because)) p) := by
+  induction chain generalizing ctx because with
   | done => exact ⟨by simp [run], fun _ => Or.inl rfl⟩
   | decide c action id description rest ih =>
-    have := ih h
+    have := ih (because := because) h
     simp only [flatten, run, Bool.true_and]
     rw [favoring_append, first_append, first_made, within_meet, h]
     cases ht : c.matcher.test p with
@@ -395,16 +409,16 @@ private theorem covers (w : World) (a : Action) {chain : Chain} {ctx : List Matc
       simpa using ihr h
     | true =>
       have hm : within (meet ctx c.matcher) p = true := by rw [within_meet, h, ht]; rfl
-      obtain ⟨r1, r2⟩ := ihr h
+      obtain ⟨r1, r2⟩ := ihr (because := because) h
       cases hk : c.unknown.isNone with
       | true =>
-        obtain ⟨b1, b2⟩ := ihb hm
+        obtain ⟨b1, b2⟩ := ihb (because := c.because because) hm
         rw [holds_of_known hk, ht]
         cases hb : body.run w p with
         | none => rcases b2 hb with b | b <;> simp_all [Covers]
         | some x => simp_all [Covers]
       | false =>
-        obtain ⟨b1, b2⟩ := permits w a (chain := body) hm
+        obtain ⟨b1, b2⟩ := permits w a (chain := body) (because := c.because because) hm
         rcases b2 with b | b
         · cases hb : body.run w p <;> cases hw : c.holds w p <;> simp_all [Covers]
         · simp [b, Covers]
@@ -421,7 +435,7 @@ theorem toRules_sound (w : World) (chain : Chain) (default : Action) {p : Packet
     (hp : p.WellFormed) (h : (chain.run w p).getD default = a) :
     evaluate default (favoring a chain.toRules) p = a := by
   have hw : within [Matcher.everything] p = true := by simp [within, Matcher.everything_test hp]
-  have := covers w a (chain := chain) hw
+  have := covers w a (chain := chain) (because := []) hw
   rw [evaluate_eq_first, toRules]
   cases hr : chain.run w p with
   | none => rcases this.2 hr with hf | hf <;> simp_all

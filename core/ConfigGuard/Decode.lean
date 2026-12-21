@@ -305,22 +305,27 @@ private def priority (path : String) (j : Json) : Decoder (Option (Option Nat)) 
 
 private def rule (zones : List Zone) (path : String) (j : Json) :
     Decoder (Option (Option Nat × Rule)) := do
-  let some j ← object path (["id", "description", "priority", "action", "conditional"] ++
-      matcherFields)
+  let some j ← object path (["id", "description", "priority", "action", "conditional",
+      "condition"] ++ matcherFields)
     ["id", "action", "protocol", "source", "destination"] j | return none
   let id? ← identifier s!"{path}/id" (j.field? "id" |>.getD .null)
   let description? ← optionalText path "description" Limits.descriptionLength j
   let priority? ← priority path j
   let action? ← action s!"{path}/action" (j.field? "action" |>.getD .null)
   let conditional? ← optionalFlag path "conditional" j
+  let condition? ← optionalText path "condition" Limits.descriptionLength j
   let matcher? ← matcher zones path j
   let some id := id? | return none
   let some description := description? | return none
   let some priority := priority? | return none
   let some action := action? | return none
   let some conditional := conditional? | return none
+  let some condition := condition? | return none
   let some matcher := matcher? | return none
-  return some (priority, { id, description, action, matcher, conditional })
+  if !conditional && !condition.isEmpty then
+    return ← semantic s!"{path}/condition" "condition_without_conditional"
+      "Only a rule with \"conditional\": true can have a condition."
+  return some (priority, { id, description, action, matcher, conditional, condition })
 
 private def severity (path : String) : Json → Decoder (Option Severity) :=
   choice path ([Severity.low, .medium, .high, .critical].map fun s => (s.name, s))

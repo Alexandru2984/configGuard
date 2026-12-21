@@ -231,8 +231,8 @@ private def protocolNumbers : List (String × Nat) := [
 /-- A rule while it is read. -/
 private structure Draft where
   matcher : Matcher := .everything
-  /-- Whether there are conditions outside the model. -/
-  unknown : Bool := false
+  /-- The conditions outside the model, as written. -/
+  unknown : List String := []
   /-- Set when a condition is false for new connections on the chosen interfaces. -/
   never : Option Skip := none
   target : Option (String × Bool) := none
@@ -312,6 +312,10 @@ private def flagsHold (mask flags : String) : Except String Bool := do
 
 private def Draft.require (d : Draft) (m : Matcher) : Draft := { d with matcher := d.matcher.inter m }
 
+/-- Notes a condition outside the model. -/
+private def Draft.leaveOpen (d : Draft) (negated : Bool) (text : String) : Draft :=
+  { d with unknown := d.unknown ++ [if negated then s!"! {text}" else text] }
+
 private def Draft.excluded (d : Draft) (why : Skip) (holds : Bool) : Draft :=
   if holds || d.never.isSome then d else { d with never := some why }
 
@@ -344,13 +348,14 @@ private def Draft.apply (d : Draft) (input output : String) (negated : Bool) :
   | .state, [s] => do
     match ← stateHolds s with
     | some holds => return d.excluded .state (holds != negated)
-    | none => return { d with unknown := true }
+    | none => return d.leaveOpen negated s!"--ctstate {s}"
   | .flags, [mask, flags] => return d.excluded .state ((← flagsHold mask flags) != negated)
   | .syn, _ => return d.excluded .state (!negated)
   -- The first packet is taken to be complete.
   | .fragment, _ => return d.excluded .state negated
-  | .icmpType, [s] => return if s == "any" && !negated then d else { d with unknown := true }
-  | .module, [s] => return if knownModules.contains s then d else { d with unknown := true }
+  | .icmpType, [s] =>
+    return if s == "any" && !negated then d else d.leaveOpen negated s!"--icmp-type {s}"
+  | .module, [s] => return if knownModules.contains s then d else d.leaveOpen negated s!"-m {s}"
   | .jump, [s] => target s false
   | .goto, [s] => target s true
   | .comment, _ | .counters, _ => return d
@@ -379,8 +384,8 @@ private def readRule (input output : String) (d : Draft) (negated : Bool) :
       | none =>
         -- After the target come its own options, which do not affect the decision.
         if d.target.isSome then readRule input output d false rest
-        else if w.startsWith "-" then readRule input output { d with unknown := true } false rest
-        else if d.unknown then readRule input output d false rest
+        else if w.startsWith "-" || !d.unknown.isEmpty then
+          readRule input output (d.leaveOpen negated w) false rest
         else throw s!"Unexpected text {quote w}."
 termination_by ws => ws.length
 decreasing_by all_goals simp only [List.length_cons, List.length_drop]; omega
@@ -390,8 +395,10 @@ private def Draft.finish (d : Draft) : Draft :=
   let m := d.matcher
   let ported := m.protocols == [.single Protocol.tcp] || m.protocols == [.single Protocol.udp]
   if ported || (m.sourcePorts == everyPort && m.destinationPorts == everyPort) then d
-  else { d with unknown := true
-                matcher := { m with sourcePorts := everyPort, destinationPorts := everyPort } }
+  else
+    let text (is : List Interval) : String := ",".intercalate (is.map fun i => s!"{i.lo}:{i.hi}")
+    { d.leaveOpen false s!"--sports {text m.sourcePorts} --dports {text m.destinationPorts}" with
+      matcher := { m with sourcePorts := everyPort, destinationPorts := everyPort } }
 
 /-! ## Chains -/
 
@@ -421,12 +428,19 @@ private def ruleId (chain : String) (position : Nat) : String :=
 private def shorten (length : Nat) (s : String) : String :=
   if s.length ≤ length then s else (s.take (length - 1)).toString ++ "…"
 
+private def printable (s : String) : String :=
+  s.map fun c => if c.toNat < 0x20 || c.toNat == 0x7f then ' ' else c
+
 /-- The text of a rule and the calls that lead to it. -/
 private def describe (text : String) (calls : List String) : String :=
   let via := if calls.isEmpty then "" else s!" (via {", ".intercalate calls.reverse})"
   let room := Limits.descriptionLength - via.length
-  let clean := text.map fun c => if c.toNat < 0x20 || c.toNat == 0x7f then ' ' else c
-  shorten Limits.descriptionLength (shorten room clean ++ via)
+  shorten Limits.descriptionLength (shorten room (printable text) ++ via)
+
+/-- Shortens the text of a condition. The hash keeps different long texts apart. -/
+private def shortenCondition (s : String) : String :=
+  if s.length ≤ Limits.descriptionLength then s
+  else s!"{s.take (Limits.descriptionLength - 24)}… #{s.hash}"
 
 private def build (rs : Ruleset) (input output : String) :
     Nat → (path calls : List String) → (chain : String) → StateT Build (Except Issue) Chain
@@ -462,8 +476,10 @@ private def build (rs : Ruleset) (input output : String) :
       if let some why := draft.never then
         skip why
         continue
-      let c (n : Nat) : Condition :=
-        { matcher := draft.matcher, unknown := if draft.unknown then some (2 * n) else none }
+      let whole := printable line.text
+      let c : Condition := {
+        matcher := draft.matcher, text := printable (" ".intercalate draft.unknown)
+        unknown := if draft.unknown.isEmpty then none else some (2 * number) }
       let text := describe line.text calls
       let decides : StateT Build (Except Issue) Unit :=
         modify fun s => { s with deciding := line.number :: s.deciding }
@@ -472,22 +488,23 @@ private def build (rs : Ruleset) (input output : String) :
           fail "chain_loop" s!"The chain {quote name} calls itself."
         let body ← build rs input output depth (name :: path) (id :: calls) name
         steps := steps.push fun rest =>
-          .call (c number) body (if goto then .leave (c number) rest else rest)
+          .call c body (if goto then .leave { c with text := whole } rest else rest)
       else match name with
         | "ACCEPT" =>
           decides
-          steps := steps.push (.decide (c number) .allow id text)
+          steps := steps.push (.decide c .allow id text)
         | "DROP" | "REJECT" =>
           decides
-          steps := steps.push (.decide (c number) .deny id text)
-        | "RETURN" => steps := steps.push (.leave (c number))
+          steps := steps.push (.decide c .deny id text)
+        | "RETURN" => steps := steps.push (.leave { c with text := whole })
         | _ =>
           if openTargets.contains name then
             decides
-            let either (n : Nat) : Condition := { matcher := draft.matcher, unknown := some n }
+            let either (n : Nat) (outcome : String) : Condition :=
+              { matcher := draft.matcher, unknown := some n, text := s!"{whole} {outcome}" }
             steps := steps.push fun rest =>
-              .decide (either (2 * number)) .allow id text
-                (.decide (either (2 * number + 1)) .deny id text rest)
+              .decide (either (2 * number) "accepts") .allow id text
+                (.decide (either (2 * number + 1) "drops") .deny id text rest)
           else skip .effect
     return steps.foldr (fun step rest => step rest) .done
 
@@ -587,7 +604,7 @@ def read (text : String) (selection : Selection := {}) : Except (Array Issue) Im
       if chain == "OUTPUT" then external
       else (interfaces.find? fun i => i != input && i != "lo").getD ""
     let (tree, state) ← (build rs input output maxDepth [chain] [] chain).run {}
-    let flat := tree.toRules
+    let flat := tree.toRules.map fun r => { r with condition := shortenCondition r.condition }
     if flat.length > Limits.rules then
       throw { kind := .semantic, code := "too_complex"
               message := s!"The chain expands to {flat.length} rules; at most {Limits.rules} are \

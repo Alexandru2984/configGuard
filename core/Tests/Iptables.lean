@@ -149,6 +149,28 @@ def importRules : TestM Unit := do
   equal "counters and line ends"
     ((Iptables.read ("*filter\r\n:INPUT DROP [1:2]\r\n[3:4] -A INPUT -p tcp -j ACCEPT\r\nCOMMIT\r\n")).toOption.map
       fun i => i.policy.rules.map (·.matcher)) (some [tcp])
+  -- The conditions outside the model, by which two versions of a rule set are compared.
+  let conditions (lines : List String) : List String :=
+    match Iptables.read (input lines) with
+    | .ok i => i.policy.rules.map (·.condition)
+    | .error issues => [repr issues.toList |>.pretty]
+  equal "condition of a rule" (conditions
+    ["-A INPUT -s 10.0.0.0/8 -m limit --limit 3/min -m comment --comment x -m set ! --match-set a src -j DROP"])
+    ["-m limit --limit 3/min -m set ! --match-set a src"]
+  equal "condition of a call" (conditions
+    ["-A own -p icmp -m icmp --icmp-type 8 -j DROP", "-A own -j DROP", "-A INPUT -m mark --mark 1 -j own"])
+    ["-m mark --mark 1; --icmp-type 8", "-m mark --mark 1"]
+  equal "condition of a return" (conditions
+    ["-A own -s 10.0.0.1/32 -m mark --mark 1 -j RETURN", "-A own -j DROP", "-A INPUT -j own", "-A INPUT -j ACCEPT"])
+    ["not (-s 10.0.0.1/32 -m mark --mark 1 -j RETURN)", ""]
+  equal "condition of a queue" (conditions ["-A INPUT -j NFQUEUE --queue-num 1"])
+    ["-j NFQUEUE --queue-num 1 accepts", "-j NFQUEUE --queue-num 1 drops"]
+  equal "ports of other protocols" (conditions ["-A INPUT -p sctp -m sctp --dport 5:9 -j ACCEPT"])
+    ["-m sctp --sports 0:65535 --dports 5:9"]
+  let long (last : String) : List String :=
+    conditions [s!"-A INPUT -m string --string \"{"".pushn 'x' 600}{last}\" -j DROP"]
+  equal "long conditions" ((long "a").map (decide <| ·.length ≤ Limits.descriptionLength)) [true]
+  check "long conditions differ" (long "a" != long "b")
   -- Notes about long inputs and deep calls must still fit in the descriptions.
   let lines := (List.range 600).flatMap fun _ =>
     ["-A FORWARD -i verylonginterfa -j DROP", "-A FORWARD -m state --state INVALID -j DROP",

@@ -62,6 +62,8 @@ def rejected : TestM Unit := do
     (withRule [("protocol", "47"), ("destinationPorts", "80")], "ports_without_tcp_or_udp",
       "/rules/0"),
     (withRule [("conditional", "1")], "wrong_type", "/rules/0/conditional"),
+    (withRule [("conditional", "true"), ("condition", "1")], "wrong_type", "/rules/0/condition"),
+    (withRule [("condition", "\"x\"")], "condition_without_conditional", "/rules/0/condition"),
     (document [("invariants", s!"[{rule [("conditional", "true")]}]")], "unknown_field",
       "/invariants/0"),
     (withRule [("protocol", "[]")], "empty_list", "/rules/0/protocol"),

@@ -49,6 +49,10 @@ does. The analyzer answers every question for all possibilities:
 - A conditional rule never makes a later rule unreachable.
 - Redundant rules are not reported for a policy with conditional rules.
 
+The optional field `condition` says in up to 500 characters what the further conditions are, for
+example `"-m limit --limit 5/sec"`. The analyzer does not interpret the text. It only identifies the
+conditions of a rule, so equal texts must stand for equal conditions.
+
 For a question about one action it is enough to look at one possibility: the one in which exactly the
 conditional rules with that action apply. This is proved (`favoring_complete`).
 
@@ -84,7 +88,7 @@ The machine-readable schema is `components.schemas.Policy` in
 | `defaultAction` | yes | `allow` or `deny` |
 | `partial` | no | `true` if the rules also decide traffic that the policy leaves out, see [below](#partial-policies) |
 | `zones` | no | named address sets with a trust level |
-| `rules` | yes | `id`, `action`, `protocol`, `source`, `destination`; optionally `description`, `priority`, `conditional`, `sourcePorts`, `destinationPorts` |
+| `rules` | yes | `id`, `action`, `protocol`, `source`, `destination`; optionally `description`, `priority`, `conditional`, `condition`, `sourcePorts`, `destinationPorts` |
 | `invariants` | no | a match condition, `expect`, and optionally `severity` (default `high`) |
 | `queries` | no | a match condition |
 

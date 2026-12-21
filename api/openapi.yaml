@@ -1,0 +1,449 @@
+openapi: 3.1.0
+info:
+  title: ConfigGuard API
+  version: 0.1.0
+  description: >
+    Static analysis of firewall policies. Requests carry the policy document itself, so line and
+    column numbers in errors refer to the text that was sent. Policies are never stored; a report is
+    stored only when the client asks for it, and expires.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Whether the service is running
+      responses:
+        "200":
+          description: >
+            The service answers. `degraded` means that analyses work but saved reports do not.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /version:
+    get:
+      operationId: getVersion
+      summary: Versions, limits and available features
+      responses:
+        "200":
+          description: Constant for a running server.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Version" }
+  /policies/validate:
+    post:
+      operationId: validatePolicy
+      summary: Check a policy document without analyzing it
+      requestBody: { $ref: "#/components/requestBodies/Policy" }
+      responses:
+        "200":
+          description: The result. An invalid document is a normal answer here.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Validation" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+  /analyses:
+    post:
+      operationId: createAnalysis
+      summary: Analyze a policy
+      parameters:
+        - name: store
+          in: query
+          description: Whether to save the report under a secret identifier until it expires.
+          schema: { type: string, enum: ["true", "false"], default: "false" }
+      requestBody: { $ref: "#/components/requestBodies/Policy" }
+      responses:
+        "200":
+          description: The analysis, which was not saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "201":
+          description: The saved analysis.
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "400": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /analyses/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getAnalysis
+      summary: A saved analysis
+      responses:
+        "200":
+          description: The analysis.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteAnalysis
+      summary: Delete a saved analysis
+      responses:
+        "204":
+          description: The analysis is gone.
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /analyses/{id}/findings:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      operationId: getFindings
+      summary: Only the findings of a saved analysis
+      responses:
+        "200":
+          description: The findings, most severe first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Findings" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+components:
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Secret identifier. Whoever knows it can read and delete the analysis.
+      schema: { type: string, pattern: "^[0-9a-f]{32}$" }
+  requestBodies:
+    Policy:
+      required: true
+      description: A policy document of at most 262144 bytes. See docs/policy-semantics.md.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Policy" }
+  responses:
+    Error:
+      description: The request failed. `code` is stable; `message` is for people.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Action: { type: string, enum: [allow, deny] }
+    Severity: { type: string, enum: [info, low, medium, high, critical] }
+    OneOrMoreStrings:
+      oneOf:
+        - { type: string }
+        - { type: array, minItems: 1, maxItems: 64, items: { type: string } }
+    Addresses:
+      $ref: "#/components/schemas/OneOrMoreStrings"
+      description: >
+        `any`, an IPv4 address, a prefix (`10.0.0.0/8`), a range (`10.0.0.1-10.0.0.9`) or
+        `zone:NAME`.
+    Protocols:
+      $ref: "#/components/schemas/OneOrMoreStrings"
+      description: "`any`, `tcp`, `udp` or `icmp`."
+    Ports:
+      description: A port, a range (`8000-8010`) or `any`. Requires protocol `tcp` or `udp`.
+      oneOf:
+        - { type: integer, minimum: 0, maximum: 65535 }
+        - { type: string }
+        - type: array
+          minItems: 1
+          maxItems: 64
+          items: { type: [integer, string] }
+    Identifier: { type: string, pattern: "^[A-Za-z0-9._-]{1,64}$" }
+    Zone:
+      type: object
+      additionalProperties: false
+      required: [name, trust, addresses]
+      properties:
+        name: { $ref: "#/components/schemas/Identifier" }
+        trust: { type: string, enum: [untrusted, restricted, trusted] }
+        addresses: { $ref: "#/components/schemas/Addresses" }
+    Rule:
+      type: object
+      additionalProperties: false
+      required: [id, action, protocol, source, destination]
+      properties:
+        id: { $ref: "#/components/schemas/Identifier" }
+        description: { type: string, maxLength: 500 }
+        priority: { type: integer, minimum: 0, maximum: 1000000 }
+        action: { $ref: "#/components/schemas/Action" }
+        protocol: { $ref: "#/components/schemas/Protocols" }
+        source: { $ref: "#/components/schemas/Addresses" }
+        destination: { $ref: "#/components/schemas/Addresses" }
+        sourcePorts: { $ref: "#/components/schemas/Ports" }
+        destinationPorts: { $ref: "#/components/schemas/Ports" }
+    Invariant:
+      type: object
+      additionalProperties: false
+      required: [id, expect, protocol, source, destination]
+      properties:
+        id: { $ref: "#/components/schemas/Identifier" }
+        description: { type: string, maxLength: 500 }
+        expect: { $ref: "#/components/schemas/Action" }
+        severity: { type: string, enum: [low, medium, high, critical], default: high }
+        protocol: { $ref: "#/components/schemas/Protocols" }
+        source: { $ref: "#/components/schemas/Addresses" }
+        destination: { $ref: "#/components/schemas/Addresses" }
+        sourcePorts: { $ref: "#/components/schemas/Ports" }
+        destinationPorts: { $ref: "#/components/schemas/Ports" }
+    Query:
+      type: object
+      additionalProperties: false
+      required: [id, protocol, source, destination]
+      properties:
+        id: { $ref: "#/components/schemas/Identifier" }
+        description: { type: string, maxLength: 500 }
+        protocol: { $ref: "#/components/schemas/Protocols" }
+        source: { $ref: "#/components/schemas/Addresses" }
+        destination: { $ref: "#/components/schemas/Addresses" }
+        sourcePorts: { $ref: "#/components/schemas/Ports" }
+        destinationPorts: { $ref: "#/components/schemas/Ports" }
+    Policy:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, name, defaultAction, rules]
+      properties:
+        schemaVersion: { const: 1 }
+        name: { type: string, maxLength: 120 }
+        description: { type: string, maxLength: 500 }
+        defaultAction: { $ref: "#/components/schemas/Action" }
+        zones: { type: array, maxItems: 64, items: { $ref: "#/components/schemas/Zone" } }
+        rules: { type: array, maxItems: 1000, items: { $ref: "#/components/schemas/Rule" } }
+        invariants:
+          { type: array, maxItems: 64, items: { $ref: "#/components/schemas/Invariant" } }
+        queries: { type: array, maxItems: 32, items: { $ref: "#/components/schemas/Query" } }
+    Health:
+      type: object
+      additionalProperties: false
+      required: [status, storage]
+      properties:
+        status: { type: string, enum: [ok, degraded] }
+        storage: { type: string, enum: [ok, disabled, unavailable] }
+    Version:
+      type: object
+      additionalProperties: false
+      required: [engineVersion, schemaVersion, lean, limits, storage]
+      properties:
+        engineVersion: { type: string }
+        schemaVersion: { type: integer }
+        lean: { type: string }
+        limits:
+          type: object
+          additionalProperties: false
+          required: [documentBytes, rules, zones, invariants, queries, work]
+          properties:
+            documentBytes: { type: integer }
+            rules: { type: integer }
+            zones: { type: integer }
+            invariants: { type: integer }
+            queries: { type: integer }
+            work: { type: integer }
+        storage:
+          type: object
+          additionalProperties: false
+          required: [enabled, retentionHours]
+          properties:
+            enabled: { type: boolean }
+            retentionHours: { type: [integer, "null"] }
+    Issue:
+      type: object
+      additionalProperties: false
+      required: [kind, code, message, path, line, column]
+      properties:
+        kind: { type: string, enum: [syntax, schema, semantic] }
+        code: { type: string, pattern: "^[a-z0-9_]+$" }
+        message: { type: string }
+        path: { type: string, description: JSON Pointer to the offending value. }
+        line: { type: [integer, "null"] }
+        column: { type: [integer, "null"] }
+    PolicySummary:
+      type: object
+      additionalProperties: false
+      required: [name, defaultAction, rules, zones, invariants, queries]
+      properties:
+        name: { type: string }
+        defaultAction: { $ref: "#/components/schemas/Action" }
+        rules: { type: integer }
+        zones: { type: integer }
+        invariants: { type: integer }
+        queries: { type: integer }
+    Validation:
+      type: object
+      additionalProperties: false
+      required: [valid, issues, policy]
+      properties:
+        valid: { type: boolean }
+        issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        policy:
+          oneOf:
+            - { $ref: "#/components/schemas/PolicySummary" }
+            - { type: "null" }
+    Packet:
+      type: object
+      additionalProperties: false
+      required: [protocol, source, sourcePort, destination, destinationPort]
+      properties:
+        protocol: { type: string, pattern: "^(tcp|udp|icmp|ip-[0-9]{1,3})$" }
+        source: { type: string }
+        sourcePort: { type: [integer, "null"], description: Null for protocols without ports. }
+        destination: { type: string }
+        destinationPort: { type: [integer, "null"] }
+    Evidence:
+      type: object
+      additionalProperties: false
+      required: [packet, action, decidedBy]
+      properties:
+        packet: { $ref: "#/components/schemas/Packet" }
+        action: { $ref: "#/components/schemas/Action" }
+        decidedBy:
+          type: [string, "null"]
+          description: The rule that decides the packet, or null for the default action.
+    OptionalEvidence:
+      oneOf:
+        - { $ref: "#/components/schemas/Evidence" }
+        - { type: "null" }
+    Finding:
+      type: object
+      additionalProperties: false
+      required:
+        [code, class, severity, title, explanation, remediation, rules, subject, evidence]
+      properties:
+        code:
+          type: string
+          enum:
+            - invariant_violated
+            - contradictory_rule
+            - shadowed_rule
+            - duplicate_rule
+            - unreachable_rule
+            - redundant_rule
+            - default_allow
+            - allow_everything
+            - untrusted_to_trusted
+            - sensitive_service_exposed
+            - no_invariants
+        class: { type: string, enum: [violation, defect, risk, observation] }
+        severity: { $ref: "#/components/schemas/Severity" }
+        title: { type: string }
+        explanation: { type: string }
+        remediation: { type: string }
+        rules:
+          type: array
+          description: Rules involved, the affected one first.
+          items: { type: string }
+        subject:
+          type: [string, "null"]
+          description: The invariant or zone that the finding is about.
+        evidence: { $ref: "#/components/schemas/OptionalEvidence" }
+    Report:
+      type: object
+      additionalProperties: false
+      required:
+        - engineVersion
+        - schemaVersion
+        - policyName
+        - defaultAction
+        - complete
+        - inconclusive
+        - findings
+        - invariants
+        - queries
+        - rules
+        - work
+      properties:
+        engineVersion: { type: string }
+        schemaVersion: { type: integer }
+        policyName: { type: string }
+        defaultAction: { $ref: "#/components/schemas/Action" }
+        complete:
+          type: boolean
+          description: False when some checks ended without an answer.
+        inconclusive:
+          type: array
+          description: The checks without an answer. Nothing may be concluded from their absence.
+          items: { type: string }
+        findings: { type: array, items: { $ref: "#/components/schemas/Finding" } }
+        invariants:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, description, expect, severity, status, evidence]
+            properties:
+              id: { type: string }
+              description: { type: string }
+              expect: { $ref: "#/components/schemas/Action" }
+              severity: { $ref: "#/components/schemas/Severity" }
+              status: { type: string, enum: [holds, violated, inconclusive] }
+              evidence: { $ref: "#/components/schemas/OptionalEvidence" }
+        queries:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, description, result, allowedExample, deniedExample]
+            properties:
+              id: { type: string }
+              description: { type: string }
+              result: { type: string, enum: [allowed, denied, mixed, inconclusive] }
+              allowedExample:
+                oneOf: [{ $ref: "#/components/schemas/Packet" }, { type: "null" }]
+              deniedExample:
+                oneOf: [{ $ref: "#/components/schemas/Packet" }, { type: "null" }]
+        rules:
+          type: array
+          description: All rules in evaluation order.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, description, action, status]
+            properties:
+              id: { type: string }
+              description: { type: string }
+              action: { $ref: "#/components/schemas/Action" }
+              status: { type: string, enum: [effective, unreachable, redundant, inconclusive] }
+        work:
+          type: object
+          additionalProperties: false
+          required: [used, limit]
+          properties:
+            used: { type: integer }
+            limit: { type: integer }
+    Analysis:
+      type: object
+      additionalProperties: false
+      required: [id, createdAt, expiresAt, report]
+      properties:
+        id: { type: [string, "null"], description: Null when the analysis was not saved. }
+        createdAt: { type: [string, "null"], format: date-time }
+        expiresAt: { type: [string, "null"], format: date-time }
+        report: { $ref: "#/components/schemas/Report" }
+    Findings:
+      type: object
+      additionalProperties: false
+      required: [id, findings]
+      properties:
+        id: { type: string }
+        findings: { type: array, items: { $ref: "#/components/schemas/Finding" } }
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message, requestId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            requestId: { type: string }
+            issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }

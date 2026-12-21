@@ -1,0 +1,66 @@
+# Virtual host for the nginx of the host, in front of the `web` container. NOT installed by anything
+# in this repository; docs/deployment.md describes how to publish the application.
+#
+# It relies on two things that this host already has in conf.d:
+#   cloudflare-realip.conf        sets $remote_addr to the verified address of the visitor
+#   cloudflare-origin-guard.conf  defines $from_cloudflare_origin
+#
+# Rate limits are in deploy/nginx.conf and use the X-Real-IP header set here.
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name config.micutu.com;
+
+    ssl_certificate     /etc/letsencrypt/live/config.micutu.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/config.micutu.com/privkey.pem;
+    include /etc/letsencrypt/options-ssl-nginx.conf;
+
+    # Policies, visitor addresses and links to reports must not reach the disk: no access log, no
+    # error messages with request lines, and no temporary files for requests or responses.
+    access_log off;
+    error_log /var/log/nginx/error.log crit;
+    client_max_body_size 300k;
+    client_body_buffer_size 300k;
+    proxy_max_temp_file_size 0;
+
+    if ($from_cloudflare_origin = 0) {
+        return 403;
+    }
+
+    # Private beta: create the file with htpasswd and remove these lines to open the site.
+    auth_basic "ConfigGuard beta";
+    auth_basic_user_file /etc/nginx/configguard.htpasswd;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    location / {
+        proxy_pass http://127.0.0.1:18890;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For "";
+        proxy_set_header Authorization "";
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 65s;
+    }
+}
+
+server {
+    listen 80;
+    listen [::]:80;
+    server_name config.micutu.com;
+    access_log off;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/letsencrypt;
+        default_type "text/plain";
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://config.micutu.com$request_uri;
+    }
+}

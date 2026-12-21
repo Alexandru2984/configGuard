@@ -63,6 +63,20 @@ test("limits analyses per client address", async ({ request }) => {
   expect((await send(randomAddress())).status()).not.toBe(429);
 });
 
+test("counts an IPv6 network as one client", async ({ request }) => {
+  const group = () => (1 + Math.floor(Math.random() * 0xfffe)).toString(16);
+  const network = `2001:db8:${group()}:${group()}`;
+  const responses = await Promise.all(
+    Array.from({ length: 16 }, () =>
+      request.post("/api/v1/analyses", {
+        data: policy,
+        headers: { "X-Real-IP": `${network}:${group()}:${group()}:${group()}:${group()}` },
+      }),
+    ),
+  );
+  expect(responses.filter((r) => r.status() === 429).length).toBeGreaterThanOrEqual(4);
+});
+
 test("rejects large bodies in the format of the API", async ({ request }) => {
   const response = await request.post("/api/v1/analyses", {
     data: " ".repeat(400_000),

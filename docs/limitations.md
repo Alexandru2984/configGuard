@@ -42,6 +42,6 @@ reaches the limit depends more on how its rules overlap than on their number.
 
 - `Std.Http` is a young HTTP implementation and must stay behind a reverse proxy.
 - An analysis cannot be interrupted once it runs; it ends within its work limit.
-- Rate limits are per address. Clients behind the same address share them.
+- Rate limits are per IPv4 address or IPv6 /64 network. Clients behind the same one share them.
 - Saved reports have no access control beyond the secrecy of their link.
 - The API image is built for x86-64 only.

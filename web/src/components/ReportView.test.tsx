@@ -9,10 +9,47 @@ import { ReportView } from "./ReportView";
 const bad = misconfigured as unknown as Report;
 const good = threeTier as unknown as Report;
 
+const details = (title: string | RegExp) => {
+  const found = screen.getByText(title, { selector: "summary *" }).closest("details");
+  if (!found) throw new Error("not in a finding");
+  return found;
+};
+
 describe("ReportView", () => {
-  it("groups findings by category and by severity", async () => {
+  it("starts with a verdict", () => {
     render(<ReportView report={bad} />);
-    const headings = () => screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+    expect(screen.getByText("2 of 2 invariants are violated")).toBeVisible();
+    expect(screen.getByText("4 of 8 rules are never used")).toBeVisible();
+    expect(screen.getByText("2 possible risks")).toBeVisible();
+  });
+
+  it("attaches findings to the rules that cause them", () => {
+    render(<ReportView report={bad} />);
+    const list = screen.getByRole("list", { name: "Rules in evaluation order" });
+    const entries = Array.from(list.children).map((li) => ({
+      text: li.querySelector(".step")?.textContent,
+      findings: li.querySelectorAll(".finding").length,
+    }));
+    expect(entries).toEqual([
+      { text: "1allow-dmz-tcpallow", findings: 4 },
+      {
+        text: "2block-dmz-sshnever used, covered by rule 1Intended to keep SSH closeddeny",
+        findings: 0,
+      },
+      { text: "3allow-vpnallow", findings: 4 },
+      { text: "4allow-vpn-againnever used, covered by rule 3allow", findings: 0 },
+      { text: "5deny-vpnnever used, covered by rule 3deny", findings: 0 },
+      { text: "6allow-dmz-webnever used, covered by rule 1allow", findings: 0 },
+      { text: "7allow-dmz-to-dballow", findings: 0 },
+      { text: "8deny-allchanges nothingdeny", findings: 1 },
+      { text: "everything elsedeny", findings: 0 },
+    ]);
+  });
+
+  it("can group findings by category and severity", async () => {
+    render(<ReportView report={bad} />);
+    const headings = () => screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent);
+    await userEvent.click(screen.getByRole("radio", { name: "Category" }));
     expect(headings()).toEqual([
       "Violated invariants 2",
       "Rules that never take effect 4",
@@ -21,17 +58,15 @@ describe("ReportView", () => {
     ]);
     await userEvent.click(screen.getByRole("radio", { name: "Severity" }));
     expect(headings()).toEqual(["Critical 1", "High 4", "Medium 1", "Low 2", "Info 1"]);
-    expect(screen.getAllByRole("article")).toHaveLength(bad.findings.length);
   });
 
-  it("shows how the evidence is decided", () => {
+  it("opens the most severe finding and shows how its evidence is decided", async () => {
     render(<ReportView report={bad} />);
-    const card = screen
-      .getByRole("heading", { name: /'internal-isolated' is violated/ })
-      .closest("article");
-    if (!card) throw new Error("no card");
-    const rows = within(card)
-      .getAllByRole("listitem")
+    expect(details("Invariant 'no-public-ssh' is violated").open).toBe(true);
+    const other = details("Invariant 'internal-isolated' is violated");
+    expect(other.open).toBe(false);
+    const rows = within(other)
+      .getAllByRole("listitem", { hidden: true })
       .map((r) => r.textContent);
     expect(rows).toEqual([
       "1allow-dmz-tcpno match",
@@ -41,7 +76,7 @@ describe("ReportView", () => {
     ]);
   });
 
-  it("leads from a finding to the rule", async () => {
+  it("leads from the list to the rule in the editor", async () => {
     const onRule = vi.fn();
     render(<ReportView report={bad} onRule={onRule} />);
     const [button] = screen.getAllByRole("button", { name: "Show rule deny-vpn in the editor" });
@@ -51,26 +86,38 @@ describe("ReportView", () => {
 
   it("does not present the absence of findings as a guarantee", () => {
     render(<ReportView report={good} />);
+    expect(screen.getByText(`All ${good.invariants.length} invariants hold`)).toBeVisible();
+    expect(screen.getByText("Every rule is used")).toBeVisible();
     expect(
       screen.getByText(/It says nothing about how your firewall was configured/),
     ).toBeVisible();
   });
 
-  it("switches tabs with the arrow keys", async () => {
+  it("folds rules without findings", () => {
     render(<ReportView report={good} />);
-    await userEvent.click(screen.getByRole("tab", { name: /Findings/ }));
-    await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getByRole("tab", { name: /Invariants and queries/ })).toHaveFocus();
-    expect(screen.getByText("Some of this traffic is allowed and some is denied.")).toBeVisible();
-    await userEvent.keyboard("{ArrowRight}");
-    expect(screen.getAllByRole("row")).toHaveLength(good.rules.length + 2);
+    const quiet = screen
+      .getByText(`${good.rules.length} rules without findings`)
+      .closest("details");
+    expect(quiet?.querySelectorAll(".step-used")).toHaveLength(good.rules.length);
   });
 
-  it("warns when checks have no answer", () => {
-    render(<ReportView report={{ ...good, complete: false, inconclusive: ["invariant 'x'"] }} />);
+  it("does not claim anything about checks without an answer", () => {
+    const invariants = good.invariants.map((i, n) =>
+      n === 0 ? { ...i, status: "inconclusive" as const } : i,
+    );
+    render(
+      <ReportView
+        report={{ ...good, complete: false, inconclusive: ["invariant 'x'"], invariants }}
+      />,
+    );
     expect(screen.getByRole("status")).toHaveTextContent("This analysis is incomplete.");
-    expect(screen.getByText("invariant 'x'")).toBeInTheDocument();
-    expect(screen.queryByText("Nothing found")).not.toBeInTheDocument();
+    expect(screen.getByText("1 invariant without an answer")).toBeVisible();
+    expect(screen.queryByText(/invariants hold/)).not.toBeInTheDocument();
+  });
+
+  it("says when there is nothing to compare with", () => {
+    render(<ReportView report={{ ...good, invariants: [] }} />);
+    expect(screen.getByText(/nothing was compared with what you intend/)).toBeVisible();
   });
 
   it("renders text from the policy as text", () => {

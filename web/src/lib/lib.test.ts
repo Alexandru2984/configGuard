@@ -2,7 +2,8 @@ import { EditorState } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 import misconfigured from "../../../fixtures/expected/misconfigured.json";
 import type { Evidence, Report, RuleResult } from "../api/types";
-import { describePacket } from "./labels";
+import { annotate, foldQuiet, ruleBehind } from "./annotate";
+import { describePacket, ruleNumbers } from "./labels";
 import { language, locateById, locatePointer } from "./locate";
 import { sampleText } from "./samples";
 import { traceOf } from "./trace";
@@ -35,20 +36,72 @@ describe("traceOf", () => {
       [3, "c"],
       [4, "d"],
     ]);
-    expect(trace).toMatchObject({ hidden: 1, unreached: 1, decision: { position: 5, id: "e" } });
+    expect(trace).toMatchObject({
+      hidden: 1,
+      later: [{ position: 6, id: "f" }],
+      decision: { position: 5, id: "e" },
+    });
   });
 
   it("goes through every rule when the default action decides", () => {
     expect(traceOf(evidence(null), rules, 2)).toMatchObject({
       hidden: 4,
-      unreached: 0,
+      later: [],
       decision: null,
     });
   });
 
   it("has nothing to skip when the first rule decides", () => {
-    expect(traceOf(evidence("a"), rules)).toMatchObject({ skipped: [], hidden: 0, unreached: 5 });
+    const trace = traceOf(evidence("a"), rules);
+    expect(trace).toMatchObject({ skipped: [], hidden: 0 });
+    expect(trace.later).toHaveLength(5);
   });
+});
+
+describe("annotate", () => {
+  const annotated = annotate(report);
+
+  it("attaches every finding exactly once", () => {
+    const attached = annotated.rules.flatMap((r) => r.findings);
+    const all = [...attached, ...annotated.byDefault, ...annotated.general];
+    expect(all).toHaveLength(report.findings.length);
+    expect(new Set(all)).toEqual(new Set(report.findings));
+  });
+
+  it("leads to the rule that causes the findings", () => {
+    expect(annotated.rules.map((r) => r.findings.length)).toEqual([4, 0, 4, 0, 0, 0, 0, 1]);
+  });
+
+  it("names the rules that cover an unused one", () => {
+    expect(annotated.rules.map((r) => r.coveredBy)).toEqual([[], [1], [], [3], [3], [1], [], []]);
+  });
+
+  it("separates the default action from the policy as a whole", () => {
+    const [first] = report.findings;
+    if (!first) throw new Error("no finding");
+    const plain = { ...first, rules: [], evidence: null };
+    expect(ruleBehind({ ...plain, code: "default_allow" })).toBeNull();
+    expect(ruleBehind({ ...plain, code: "no_invariants" })).toBeUndefined();
+    const evidence = first.evidence && { ...first.evidence, decidedBy: null };
+    expect(ruleBehind({ ...plain, evidence })).toBeNull();
+  });
+
+  it("folds long stretches without findings and loses no rule", () => {
+    const [quiet] = annotated.rules.filter((r) => r.rule.id === "allow-dmz-to-db");
+    const [loud] = annotated.rules;
+    if (!quiet || !loud) throw new Error("no rules");
+    const runs = foldQuiet([quiet, quiet, loud, quiet, quiet, quiet, quiet]);
+    expect(runs.map((r) => (r.kind === "quiet" ? r.rules.length : r.rule.position))).toEqual([
+      7, 7, 1, 4,
+    ]);
+  });
+});
+
+it("writes rule numbers as text", () => {
+  expect(ruleNumbers([1])).toBe("rule 1");
+  expect(ruleNumbers([1, 3])).toBe("rules 1 and 3");
+  expect(ruleNumbers([1, 3, 4])).toBe("rules 1, 3 and 4");
+  expect(ruleNumbers([1, 3, 4, 5])).toBe("rules 1, 3, 4 and others");
 });
 
 describe("locating values in the document", () => {

@@ -22,7 +22,9 @@ function useFragment(): string {
 }
 
 function messageOf(error: unknown): string {
-  return error instanceof ApiError ? error.message : "Something went wrong.";
+  return error instanceof ApiError
+    ? error.message
+    : "The answer could not be shown. Reload the page and try again.";
 }
 
 export function SavedReport() {
@@ -83,7 +85,7 @@ export function SavedReport() {
   const { analysis } = state;
   return (
     <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6">
-      <div className="mb-5 flex flex-wrap items-start gap-3">
+      <div className="mb-7 flex flex-wrap items-start gap-3">
         <div className="mr-auto min-w-0">
           <h1 className="text-xl font-bold [overflow-wrap:anywhere]">
             {analysis.report.policyName || "Unnamed policy"}
@@ -117,7 +119,7 @@ export function SavedReport() {
         )}
       </div>
       {deleteError && (
-        <p role="alert" className="mb-4 rounded-md bg-deny-tint px-3 py-2 text-sm text-deny">
+        <p role="alert" className="mb-4 bg-deny-tint px-3 py-2 text-sm text-deny">
           {deleteError}
         </p>
       )}

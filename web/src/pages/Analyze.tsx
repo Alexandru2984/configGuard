@@ -54,11 +54,19 @@ export default function Analyze() {
     setStale(false);
     try {
       const analysis = await analyze(text, store, controller.signal);
-      if (!controller.signal.aborted) setState({ kind: "done", analysis });
+      if (controller.signal.aborted) return;
+      setState({ kind: "done", analysis });
+      const unused = analysis.report.rules.filter((r) => r.status === "unreachable");
+      if (editor.current?.getText() === text) editor.current.markUnused(unused.map((r) => r.id));
     } catch (error) {
       if (controller.signal.aborted) return;
       const known =
-        error instanceof ApiError ? error : new ApiError("unknown", "Something went wrong.");
+        error instanceof ApiError
+          ? error
+          : new ApiError(
+              "unknown",
+              "The answer could not be shown. Reload the page and try again.",
+            );
       setState({ kind: "failed", error: known });
     }
   }, [maxBytes, store]);
@@ -95,7 +103,7 @@ export default function Analyze() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[90rem] flex-1 gap-5 px-4 py-5 sm:px-6 lg:grid-cols-2">
+    <div className="mx-auto grid w-full max-w-[90rem] flex-1 gap-x-10 gap-y-8 px-4 py-5 sm:px-6 lg:grid-cols-2">
       <section
         aria-labelledby="policy-heading"
         className="flex h-[70dvh] min-h-96 min-w-0 flex-col lg:sticky lg:top-5 lg:h-[calc(100dvh-6.5rem)]"
@@ -137,11 +145,11 @@ export default function Analyze() {
           </button>
         </div>
         {fileError && (
-          <p role="alert" className="mb-3 rounded-md bg-deny-tint px-3 py-2 text-sm text-deny">
+          <p role="alert" className="mb-3 bg-deny-tint px-3 py-2 text-sm text-deny">
             {fileError}
           </p>
         )}
-        <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-line">
+        <div className="min-h-0 flex-1 overflow-hidden">
           <Editor ref={editor} initialText={initialText.current} onChange={() => setStale(true)} />
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3">
@@ -160,7 +168,7 @@ export default function Analyze() {
                 type="checkbox"
                 checked={store}
                 onChange={(e) => setStore(e.target.checked)}
-                className="accent-accent"
+                className="accent-ink"
               />
               Save the report for {version.storage.retentionHours} hours and create a link
             </label>
@@ -196,17 +204,14 @@ export default function Analyze() {
             </Message>
           )}
           {state.kind === "running" && (
-            <Message>
-              <span className="mr-2 inline-block size-3 animate-pulse rounded-full bg-accent align-middle motion-reduce:animate-none" />
-              Analyzing… Large policies can take several seconds.
-            </Message>
+            <Message>Analyzing… Large policies can take several seconds.</Message>
           )}
           {state.kind === "cancelled" && (
             <Message>Cancelled. The server discards the result.</Message>
           )}
           {state.kind === "failed" && <Failure error={state.error} onIssue={reveal} />}
           {state.kind === "done" && stale && (
-            <p className="mb-3 rounded-md bg-note-tint px-3 py-2 text-sm text-note">
+            <p className="mb-4 bg-warn-tint px-3 py-2 text-sm text-warn">
               The policy has changed since this analysis.
             </p>
           )}
@@ -224,11 +229,7 @@ export default function Analyze() {
 }
 
 function Message({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="rounded-lg border border-dashed border-line p-6 text-sm leading-relaxed text-soft">
-      {children}
-    </p>
-  );
+  return <p className="max-w-prose leading-relaxed text-soft">{children}</p>;
 }
 
 function SavedLink({ analysis }: { analysis: Analysis }) {
@@ -237,7 +238,7 @@ function SavedLink({ analysis }: { analysis: Analysis }) {
   // The identifier is in the fragment, which browsers never send to a server.
   const path = `/report#${analysis.id}`;
   return (
-    <div className="mb-4 rounded-md bg-note-tint p-3 text-sm text-note">
+    <div className="mb-5 bg-sunken p-3 text-sm">
       <p>
         Saved until {new Date(analysis.expiresAt ?? "").toLocaleString()}. Anyone with the link can
         read and delete the report.
@@ -269,8 +270,8 @@ const kinds = { syntax: "Syntax", schema: "Structure", semantic: "Meaning" };
 
 function Failure({ error, onIssue }: { error: ApiError; onIssue: (issue: Issue) => void }) {
   return (
-    <div role="alert" className="rounded-lg border border-deny bg-panel p-4">
-      <p className="font-semibold text-deny">{error.message}</p>
+    <div role="alert">
+      <p className="text-lg font-bold text-deny">{error.message}</p>
       {error.issues.length > 0 && (
         <>
           <p className="mt-1 text-sm text-soft">

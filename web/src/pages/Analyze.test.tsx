@@ -7,6 +7,7 @@ import type Editor from "../components/Editor";
 import Analyze from "./Analyze";
 
 const revealed: unknown[] = [];
+let marked: string[] = [];
 
 // CodeMirror needs layout, which jsdom lacks. The real editor is covered by the browser tests.
 vi.mock("../components/Editor", () => ({
@@ -20,6 +21,9 @@ vi.mock("../components/Editor", () => ({
       revealPointer: (pointer: string) => revealed.push(pointer),
       revealPosition: (line: number, column: number) => revealed.push([line, column]),
       revealRule: (id: string) => revealed.push(id),
+      markUnused: (ids: string[]) => {
+        marked = ids;
+      },
     }));
     return (
       <textarea
@@ -69,6 +73,7 @@ describe("the analysis workspace", () => {
     expect(url).toBe("/api/v1/analyses");
     const area = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Policy document" });
     expect(init?.body).toBe(area.value);
+    expect(marked).toEqual(["block-dmz-ssh", "allow-vpn-again", "deny-vpn", "allow-dmz-web"]);
     expect(screen.queryByText("Open saved report")).not.toBeInTheDocument();
     await userEvent.type(area, " ");
     expect(screen.getByText("The policy has changed since this analysis.")).toBeVisible();

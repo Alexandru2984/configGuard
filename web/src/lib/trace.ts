@@ -15,7 +15,7 @@ export interface Trace {
   /** The deciding rule, or `null` when the default action decides. */
   decision: Step | null;
   /** Rules after the decision, which are never looked at. */
-  unreached: number;
+  later: Step[];
 }
 
 /** How first-match evaluation arrives at the evidence. At most `shown` skipped rules are listed. */
@@ -28,6 +28,6 @@ export function traceOf(evidence: Evidence, rules: RuleResult[], shown = 3): Tra
     skipped: before.slice(-shown),
     hidden: Math.max(0, before.length - shown),
     decision: steps[index] ?? null,
-    unreached: index < 0 ? 0 : steps.length - index - 1,
+    later: index < 0 ? [] : steps.slice(index + 1),
   };
 }

@@ -57,15 +57,22 @@ export function locatePointer(state: EditorState, pointer: string): Range | null
   return { from: node.from, to: node.to };
 }
 
-/** The rule or invariant with the given identifier. */
-export function locateById(state: EditorState, list: string, id: string): Range | null {
+/** The rules or invariants with the given identifiers, in document order. */
+export function locateAll(state: EditorState, list: string, ids: Set<string>): Range[] {
   const top = root(state);
   const items = top && child(state, top, list);
+  const ranges: Range[] = [];
   for (let item = items?.firstChild; item; item = item.nextSibling) {
     const value = item.name === "Object" ? child(state, item, "id") : null;
-    if (value && text(state, value) === id) return { from: item.from, to: item.to };
+    const id = value && text(state, value);
+    if (typeof id === "string" && ids.has(id)) ranges.push({ from: item.from, to: item.to });
   }
-  return null;
+  return ranges;
+}
+
+/** The rule or invariant with the given identifier. */
+export function locateById(state: EditorState, list: string, id: string): Range | null {
+  return locateAll(state, list, new Set([id]))[0] ?? null;
 }
 
 export const language = json();

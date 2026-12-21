@@ -49,19 +49,17 @@ async function noHorizontalScroll(page: Page) {
 
 test("analyzes the example and leads to the rule in the editor", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Try the example" }).click();
+  await page.getByRole("link", { name: "Open this example" }).click();
   await analyze(page);
-  await expect(page.getByRole("tab", { name: "Findings 9" })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Invariant 'no-public-ssh' is violated" }),
-  ).toBeVisible();
+  await expect(page.getByText("2 of 2 invariants are violated")).toBeVisible();
+  await expect(page.getByText("Invariant 'no-public-ssh' is violated")).toBeVisible();
+  await expect(page.getByText("never used", { exact: true }).first()).toBeAttached();
   await page.getByRole("button", { name: "Show rule deny-vpn in the editor" }).first().click();
   await expect(editor(page)).toBeFocused();
-  const selected = await editor(page).evaluate((node) => {
-    const root = node.getRootNode() as ShadowRoot & { getSelection?: () => Selection | null };
-    return (root.getSelection?.() ?? getSelection())?.toString();
-  });
-  expect(JSON.parse(selected ?? "")).toMatchObject({ id: "deny-vpn" });
+  // What is copied is the text of the document, without the notes that the editor shows in it.
+  await page.keyboard.press("ControlOrMeta+c");
+  const selected = await page.evaluate(() => navigator.clipboard.readText());
+  expect(JSON.parse(selected)).toMatchObject({ id: "deny-vpn" });
 });
 
 test("fixes an invalid policy step by step", async ({ page }) => {
@@ -83,15 +81,13 @@ test("fixes an invalid policy step by step", async ({ page }) => {
   rule.source = "10.0.0.0/24";
   await replaceDocument(page, JSON.stringify(policy, null, 2));
   await analyze(page);
-  await expect(
-    page.getByRole("heading", { name: "The policy declares no invariants" }),
-  ).toBeVisible();
+  await expect(page.getByText("The policy declares no invariants", { exact: true })).toBeVisible();
 });
 
 test("downloads the report", async ({ page }) => {
   await page.goto("/analyze?sample=three-tier");
   await analyze(page);
-  await expect(page.getByRole("heading", { name: "Nothing found" })).toBeVisible();
+  await expect(page.getByText("Every rule is used")).toBeVisible();
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Download report" }).click(),
@@ -112,7 +108,7 @@ test("saves, shares and deletes a report", async ({ page, context }) => {
   const other = await context.newPage();
   await other.goto(href);
   await expect(other.getByRole("heading", { name: "Misconfigured edge firewall" })).toBeVisible();
-  await expect(other.getByRole("tab", { name: "Findings 9" })).toBeVisible();
+  await expect(other.getByRole("heading", { name: "Rules and 9 findings" })).toBeVisible();
   await other.getByRole("button", { name: "Delete report" }).click();
   await other.getByRole("button", { name: "Delete now" }).click();
   await expect(other.getByRole("status")).toHaveText("The report was deleted.");
@@ -144,8 +140,8 @@ test("shows hostile text as text", async ({ page }) => {
     }),
   );
   await analyze(page);
-  await page.getByRole("tab", { name: /Rules/ }).click();
-  await expect(page.getByRole("tabpanel").getByText(html)).toBeVisible();
+  const rules = page.getByRole("list", { name: "Rules in evaluation order" });
+  await expect(rules.getByText(html)).toBeVisible();
   await expect(page).toHaveTitle("Analyze a policy · ConfigGuard");
 });
 
@@ -155,10 +151,12 @@ test("works with the keyboard alone", async ({ page }) => {
   await page.keyboard.press("Tab");
   await expect(page.getByRole("button", { name: "Analyze policy" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await page.getByRole("tab", { name: /Findings/ }).focus();
-  await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("tab", { name: /Invariants and queries/ })).toBeFocused();
-  await expect(page.getByText("holds", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("All 2 invariants hold")).toBeVisible();
+  const [first] = await page.locator("details.finding > summary").all();
+  if (!first) throw new Error("no invariants");
+  await first.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/This traffic must be denied/)).toBeVisible();
 });
 
 test("remembers the theme", async ({ page }) => {
@@ -180,8 +178,11 @@ for (const scheme of ["light", "dark"] as const) {
     }
     await page.goto("/analyze?sample=misconfigured");
     await analyze(page);
-    for (const tab of [/Findings/, /Invariants and queries/, /Rules/]) {
-      await page.getByRole("tab", { name: tab }).click();
+    for (const grouping of ["Rule", "Category"]) {
+      await page.getByRole("radio", { name: grouping }).check();
+      await page.locator("details").evaluateAll((all) => {
+        for (const details of all as HTMLDetailsElement[]) details.open = true;
+      });
       await noViolations(page);
       await noHorizontalScroll(page);
     }

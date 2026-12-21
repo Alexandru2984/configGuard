@@ -4,64 +4,58 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* One set of names; the dark theme only changes the values. */
+/*
+ * Color means something: allow, deny or a severity. Everything else is ink on the page, so that a
+ * colored word stands out. The dark theme only changes the values.
+ */
 :root {
-  --page: #edf0f3;
-  --panel: #ffffff;
-  --sunken: #f5f7f9;
-  --ink: #17212b;
-  --soft: #4d5b67;
-  --line: #cdd5dc;
-  --accent: #1d4e89;
-  --on-accent: #ffffff;
-  --allow: #136344;
-  --allow-tint: #dff1e8;
-  --deny: #a32b16;
-  --deny-tint: #fae5e0;
-  --warn: #7a4f00;
-  --warn-tint: #fbeccb;
-  --note: #35566f;
-  --note-tint: #e1eaf1;
+  --page: #ffffff;
+  --sunken: #f0f3f4;
+  --ink: #12181c;
+  --soft: #52606a;
+  --line: #d3d9dd;
+  --rail: #8b98a1;
+  --bar: #12181c;
+  --on-bar: #f0f3f4;
+  --allow: #0b6b43;
+  --deny: #b0280f;
+  --deny-tint: #fbe9e5;
+  --warn: #7d4e00;
+  --warn-tint: #fcefd2;
   color-scheme: light;
 }
 
 [data-theme="dark"] {
-  --page: #0f151b;
-  --panel: #18212a;
-  --sunken: #121a21;
-  --ink: #e6ecf1;
-  --soft: #a3b1bd;
-  --line: #2e3b46;
-  --accent: #8cb8ea;
-  --on-accent: #0f151b;
-  --allow: #6fd1a7;
-  --allow-tint: #15362a;
-  --deny: #f59a86;
-  --deny-tint: #43201a;
-  --warn: #ecbd62;
-  --warn-tint: #3b2d10;
-  --note: #a5c3da;
-  --note-tint: #1e303f;
+  --page: #13191d;
+  --sunken: #1b2328;
+  --ink: #e9eef0;
+  --soft: #a3b0b8;
+  --line: #333e45;
+  --rail: #71808a;
+  --bar: #0a0e11;
+  --on-bar: #e9eef0;
+  --allow: #62cf9b;
+  --deny: #ff9a84;
+  --deny-tint: #3e1e17;
+  --warn: #eebb58;
+  --warn-tint: #382a0e;
   color-scheme: dark;
 }
 
 @theme inline {
   --color-page: var(--page);
-  --color-panel: var(--panel);
   --color-sunken: var(--sunken);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
   --color-line: var(--line);
-  --color-accent: var(--accent);
-  --color-on-accent: var(--on-accent);
+  --color-rail: var(--rail);
+  --color-bar: var(--bar);
+  --color-on-bar: var(--on-bar);
   --color-allow: var(--allow);
-  --color-allow-tint: var(--allow-tint);
   --color-deny: var(--deny);
   --color-deny-tint: var(--deny-tint);
   --color-warn: var(--warn);
   --color-warn-tint: var(--warn-tint);
-  --color-note: var(--note);
-  --color-note-tint: var(--note-tint);
   --font-sans: "Archivo Variable", system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
 }
@@ -79,12 +73,20 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 
+  .on-bar :focus-visible {
+    outline-color: var(--on-bar);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--ink) 22%, transparent);
+  }
+
   button:not(:disabled),
-  [role="button"],
+  summary,
   select {
     cursor: pointer;
   }
@@ -98,14 +100,108 @@
 
 @layer components {
   .button {
-    @apply inline-flex items-center justify-center gap-2 rounded-md border border-line bg-panel px-3.5 py-2 text-sm font-semibold text-ink transition-colors hover:border-soft disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-sm border border-rail bg-page px-3.5 py-1.5 text-sm font-semibold text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-55;
   }
 
   .button-primary {
-    @apply border-accent bg-accent text-on-accent hover:border-ink;
+    @apply border-ink bg-ink text-page hover:bg-soft;
   }
 
   .link {
-    @apply font-medium text-accent underline underline-offset-3 hover:decoration-2;
+    @apply font-medium text-ink underline decoration-rail underline-offset-3 hover:decoration-ink;
+  }
+
+  .verdict {
+    @apply text-2xl font-bold leading-snug [font-stretch:115%] sm:text-[1.75rem];
+  }
+
+  /* A list of lines that open. */
+  .findings {
+    @apply border-t border-line;
+  }
+
+  .finding {
+    @apply border-b border-line;
+
+    > summary {
+      @apply flex items-baseline gap-4 py-2 pr-1 text-sm;
+
+      &::-webkit-details-marker {
+        display: none;
+      }
+
+      &::after {
+        @apply ml-auto font-mono text-soft;
+        content: "+" / "";
+      }
+
+      &:hover::after {
+        @apply text-ink;
+      }
+    }
+
+    &[open] > summary::after {
+      content: "\2212" / "";
+    }
+  }
+
+  /*
+   * The path of a packet. A rail runs down the rule list. It passes the rules that do not match and
+   * ends at the one that decides. In a report it connects the rules in the order they are tried.
+   */
+  .step {
+    @apply relative grid items-baseline gap-x-3 py-1 pl-6;
+    grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  }
+
+  .step-number {
+    @apply text-right font-mono text-xs tabular-nums text-soft;
+  }
+
+  .step-group {
+    @apply relative;
+  }
+
+  .step-group::before,
+  .step-pass::before,
+  .step-allow::before,
+  .step-deny::before {
+    @apply absolute top-0 left-[7px] h-full w-0.5 bg-rail;
+    content: "";
+  }
+
+  .step-allow::before,
+  .step-deny::before,
+  .step-last::before {
+    height: 0.9rem;
+  }
+
+  .step-allow::after,
+  .step-deny::after,
+  .step-used > .step::after,
+  .step-unused > .step::after,
+  .step-last > .step::after {
+    @apply absolute top-[0.9rem] left-2 -translate-x-1/2 -translate-y-1/2;
+    content: "";
+  }
+
+  .step-allow::after {
+    @apply size-3 rounded-full bg-allow;
+  }
+
+  .step-deny::after {
+    @apply h-1.5 w-4 bg-deny;
+  }
+
+  .step-used > .step::after {
+    @apply size-2 rounded-full bg-ink;
+  }
+
+  .step-unused > .step::after {
+    @apply size-2.5 rounded-full border-2 border-rail bg-page;
+  }
+
+  .step-last > .step::after {
+    @apply h-1 w-4 bg-ink;
   }
 }

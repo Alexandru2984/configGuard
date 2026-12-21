@@ -30,3 +30,12 @@ export function describePacket(p: Packet): string {
 export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
+
+/** "rule 1", "rules 1 and 3", "rules 1, 3, 4 and others" */
+export function ruleNumbers(positions: number[], shown = 3): string {
+  const items = positions.slice(0, shown).map(String);
+  if (positions.length > shown) items.push("others");
+  const last = items.pop() ?? "";
+  const list = items.length > 0 ? `${items.join(", ")} and ${last}` : last;
+  return `${positions.length === 1 ? "rule" : "rules"} ${list}`;
+}

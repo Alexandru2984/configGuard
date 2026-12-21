@@ -7,50 +7,56 @@ interface Props {
   evidence: Evidence;
   rules: RuleResult[];
   defaultAction: Action;
+  /** Lists every rule, also those that the packet never reaches. */
+  full?: boolean;
 }
 
 /** Follows one packet down the rule list to the entry that decides it. */
-export function PacketTrace({ evidence, rules, defaultAction }: Props) {
+export function PacketTrace({ evidence, rules, defaultAction, full = false }: Props) {
   const { packet, action } = evidence;
-  const { skipped, hidden, decision, unreached } = traceOf(evidence, rules);
-  const row = "grid grid-cols-[1.5rem_1fr_auto] items-baseline gap-2.5 border-l-4 px-3 py-1.5";
-  const quiet = `${row} border-transparent text-soft`;
+  const { skipped, hidden, decision, later } = traceOf(evidence, rules, full ? rules.length : 3);
   return (
-    <figure className="overflow-hidden rounded-md border border-line bg-sunken text-sm">
-      <figcaption className="border-b border-line bg-panel px-3 py-2 font-mono text-[13px]">
+    <figure className="text-sm">
+      <figcaption className="font-mono text-[13px]">
         <span className="sr-only">Example packet: {describePacket(packet)}</span>
-        <span aria-hidden="true" className="flex flex-wrap items-baseline gap-x-2">
-          <span className="font-semibold">{packet.protocol}</span>
+        <span aria-hidden="true" className="flex flex-wrap items-baseline gap-x-2 font-semibold">
+          <span>{packet.protocol}</span>
           <span>{endpoint(packet.source, packet.sourcePort)}</span>
-          <span className="text-soft">→</span>
+          <span className="font-normal text-soft">to</span>
           <span>{endpoint(packet.destination, packet.destinationPort)}</span>
         </span>
       </figcaption>
-      <ol className="py-1">
+      <ol className="mt-1.5">
         {hidden > 0 && (
-          <li className={quiet}>
+          <li className="step step-pass text-soft">
             <span />
             <span>{plural(hidden, "earlier rule does", "earlier rules do")} not match</span>
           </li>
         )}
         {skipped.map((s) => (
-          <li key={s.id} className={quiet}>
-            <span className="text-right font-mono text-xs">{s.position}</span>
+          <li key={s.id} className="step step-pass text-soft">
+            <span className="step-number">{s.position}</span>
             <code>{s.id}</code>
-            <span className="text-xs">no match</span>
+            <span>no match</span>
           </li>
         ))}
-        <li
-          className={`${row} bg-panel font-semibold ${action === "allow" ? "border-allow" : "border-deny"}`}
-        >
-          <span className="text-right font-mono text-xs">{decision?.position ?? ""}</span>
+        <li className={`step font-semibold ${action === "allow" ? "step-allow" : "step-deny"}`}>
+          <span className="step-number">{decision?.position ?? ""}</span>
           {decision ? <code>{decision.id}</code> : <span>default action</span>}
           <ActionTag action={decision ? action : defaultAction} />
         </li>
-        {unreached > 0 && (
-          <li className={quiet}>
+        {full &&
+          later.map((s) => (
+            <li key={s.id} className="step text-soft">
+              <span className="step-number">{s.position}</span>
+              <code>{s.id}</code>
+              <span>not reached</span>
+            </li>
+          ))}
+        {!full && later.length > 0 && (
+          <li className="step text-soft">
             <span />
-            <span>{plural(unreached, "later rule is", "later rules are")} not looked at</span>
+            <span>{plural(later.length, "later rule is", "later rules are")} not looked at</span>
           </li>
         )}
       </ol>

@@ -1,5 +1,5 @@
-import { type ReactNode, useId, useState } from "react";
-import type { Finding, Packet, Report, RuleStatus } from "../api/types";
+import { type ReactNode, useState } from "react";
+import type { Finding, InvariantResult, Packet, QueryResult, Report } from "../api/types";
 import {
   classes,
   classLabel,
@@ -8,100 +8,75 @@ import {
   severities,
   severityLabel,
 } from "../lib/labels";
-import { ActionTag } from "./ActionTag";
-import { FindingCard } from "./FindingCard";
+import { FindingItem, type FindingProps } from "./FindingItem";
 import { PacketTrace } from "./PacketTrace";
-import { SeverityTag } from "./SeverityTag";
+import { RuleList } from "./RuleList";
 
-type Tab = "findings" | "requirements" | "rules";
-type Grouping = "class" | "severity";
+type Grouping = "rule" | "class" | "severity";
 
-interface Group {
-  label: string;
-  findings: Finding[];
-}
+const groupings: { key: Grouping; label: string }[] = [
+  { key: "rule", label: "Rule" },
+  { key: "class", label: "Category" },
+  { key: "severity", label: "Severity" },
+];
 
-function groupsOf(findings: Finding[], by: Grouping): Group[] {
-  const all =
-    by === "class"
-      ? classes.map((c) => ({
-          label: classLabel[c],
-          findings: findings.filter((f) => f.class === c),
-        }))
-      : severities.map((s) => ({
-          label: severityLabel[s],
-          findings: findings.filter((f) => f.severity === s),
-        }));
-  return all.filter((g) => g.findings.length > 0);
-}
-
-interface Props {
-  report: Report;
-  onRule?: ((id: string) => void) | undefined;
-}
-
-export function ReportView({ report, onRule }: Props) {
-  const [tab, setTab] = useState<Tab>("findings");
-  const id = useId();
-  const requirements = report.invariants.length + report.queries.length;
-  const tabs: { key: Tab; label: string; count: number }[] = [
-    { key: "findings", label: "Findings", count: report.findings.length },
-    { key: "requirements", label: "Invariants and queries", count: requirements },
-    { key: "rules", label: "Rules", count: report.rules.length },
-  ];
-
-  function move(step: number) {
-    const index = tabs.findIndex((t) => t.key === tab);
-    const next = tabs[(index + step + tabs.length) % tabs.length];
-    if (!next) return;
-    setTab(next.key);
-    document.getElementById(`${id}-${next.key}`)?.focus();
-  }
-
+export function ReportView({ report, onRule }: FindingProps) {
   return (
-    <div>
-      {!report.complete && <Incomplete report={report} />}
-      <div
-        role="tablist"
-        aria-label="Report"
-        className="flex gap-1 overflow-x-auto border-b border-line"
-      >
-        {tabs.map((t) => (
-          <button
-            key={t.key}
-            id={`${id}-${t.key}`}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.key}
-            aria-controls={`${id}-panel`}
-            tabIndex={tab === t.key ? 0 : -1}
-            onClick={() => setTab(t.key)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowRight") move(1);
-              if (e.key === "ArrowLeft") move(-1);
-            }}
-            className={`whitespace-nowrap border-b-2 px-3 py-2 text-sm font-semibold focus-visible:-outline-offset-2 ${
-              tab === t.key
-                ? "border-accent text-ink"
-                : "border-transparent text-soft hover:text-ink"
-            }`}
-          >
-            {t.label} <span className="font-normal tabular-nums text-soft">{t.count}</span>
-          </button>
-        ))}
+    <div className="space-y-9">
+      <div>
+        <Verdict report={report} />
+        {!report.complete && <Incomplete report={report} />}
       </div>
-      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} className="pt-4">
-        {tab === "findings" && <Findings report={report} onRule={onRule} />}
-        {tab === "requirements" && <Requirements report={report} />}
-        {tab === "rules" && <Rules report={report} onRule={onRule} />}
-      </div>
+      <Requirements report={report} />
+      <Findings report={report} onRule={onRule} />
+    </div>
+  );
+}
+
+/** What the reader wants to know first, in words. */
+function Verdict({ report }: { report: Report }) {
+  const { invariants, rules } = report;
+  const violated = invariants.filter((i) => i.status === "violated").length;
+  const open = invariants.filter((i) => i.status === "inconclusive").length;
+  const unused = rules.filter((r) => r.status === "unreachable").length;
+  const risks = report.findings.filter((f) => f.class === "risk").length;
+  return (
+    <div className="verdict">
+      {violated > 0 && (
+        <p className="text-deny">
+          {violated} of {plural(invariants.length, "invariant")} {violated === 1 ? "is" : "are"}{" "}
+          violated
+        </p>
+      )}
+      {violated === 0 && invariants.length > 0 && open === 0 && (
+        <p className="text-allow">
+          {invariants.length === 1
+            ? "The invariant holds"
+            : `All ${invariants.length} invariants hold`}
+        </p>
+      )}
+      {open > 0 && <p className="text-warn">{plural(open, "invariant")} without an answer</p>}
+      {unused > 0 && (
+        <p>
+          {unused} of {plural(rules.length, "rule")} {unused === 1 ? "is" : "are"} never used
+        </p>
+      )}
+      {risks > 0 && <p>{plural(risks, "possible risk")}</p>}
+      {rules.length > 0 && rules.every((r) => r.status === "effective") && (
+        <p>Every rule is used</p>
+      )}
+      {invariants.length === 0 && (
+        <p className="mt-2 max-w-prose text-sm font-normal text-soft [font-stretch:100%]">
+          The policy declares no invariants, so nothing was compared with what you intend.
+        </p>
+      )}
     </div>
   );
 }
 
 function Incomplete({ report }: { report: Report }) {
   return (
-    <div role="status" className="mb-4 rounded-md bg-warn-tint p-3 text-sm text-warn">
+    <div role="status" className="mt-4 bg-warn-tint p-3 text-sm text-warn">
       <p className="font-semibold">This analysis is incomplete.</p>
       <p className="mt-1">
         {plural(report.inconclusive.length, "check")} used up the work limit without an answer.
@@ -119,65 +94,9 @@ function Incomplete({ report }: { report: Report }) {
   );
 }
 
-function Findings({ report, onRule }: Props) {
-  const [by, setBy] = useState<Grouping>("class");
-  if (report.findings.length === 0) {
-    return (
-      <Empty title={report.complete ? "Nothing found" : "No findings so far"}>
-        No check reported a problem. This covers the checks described in the documentation, for this
-        policy as written. It says nothing about how your firewall was configured from it.
-      </Empty>
-    );
-  }
-  return (
-    <>
-      <fieldset className="mb-4 flex items-center gap-3 text-sm">
-        <legend className="sr-only">Group findings by</legend>
-        <span aria-hidden="true" className="text-soft">
-          Group by
-        </span>
-        {(["class", "severity"] as const).map((g) => (
-          <label key={g} className="flex cursor-pointer items-center gap-1.5">
-            <input
-              type="radio"
-              name="grouping"
-              checked={by === g}
-              onChange={() => setBy(g)}
-              className="accent-accent"
-            />
-            {g === "class" ? "Category" : "Severity"}
-          </label>
-        ))}
-      </fieldset>
-      <div className="space-y-6">
-        {groupsOf(report.findings, by).map((group) => (
-          <section key={group.label}>
-            <h3 className="mb-2 font-semibold">
-              {group.label}{" "}
-              <span className="font-normal tabular-nums text-soft">{group.findings.length}</span>
-            </h3>
-            <div className="space-y-3">
-              {group.findings.map((f) => (
-                <FindingCard
-                  key={`${f.code}/${f.subject ?? ""}/${f.rules[0] ?? ""}`}
-                  finding={f}
-                  report={report}
-                  onRule={onRule}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
-      </div>
-    </>
-  );
-}
+const invariantStyle = { holds: "text-allow", violated: "text-deny", inconclusive: "text-warn" };
 
-const statusStyle = {
-  holds: "bg-allow-tint text-allow",
-  violated: "bg-deny-tint text-deny",
-  inconclusive: "bg-warn-tint text-warn",
-};
+const invariantText = { holds: "holds", violated: "violated", inconclusive: "no answer" };
 
 const resultText = {
   allowed: "All of this traffic is allowed.",
@@ -186,156 +105,174 @@ const resultText = {
   inconclusive: "The work limit was reached before an answer was found.",
 };
 
+const resultWord = {
+  allowed: "allowed",
+  denied: "denied",
+  mixed: "both",
+  inconclusive: "no answer",
+};
+
 function Requirements({ report }: { report: Report }) {
-  if (report.invariants.length + report.queries.length === 0) {
-    return (
-      <Empty title="No invariants or queries">
-        Add <code>invariants</code> to the policy to state which traffic must always be allowed or
-        denied, and <code>queries</code> to ask what happens to certain traffic.
-      </Empty>
-    );
-  }
+  const { invariants, queries } = report;
+  if (invariants.length + queries.length === 0) return null;
   return (
-    <div className="space-y-6">
-      {report.invariants.length > 0 && (
-        <section>
-          <h3 className="mb-2 font-semibold">Invariants</h3>
-          <ul className="space-y-3">
-            {report.invariants.map((i) => (
-              <li key={i.id} className="rounded-lg border border-line bg-panel p-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-xs font-semibold ${statusStyle[i.status]}`}
-                  >
-                    {i.status}
-                  </span>
-                  <code className="font-semibold">{i.id}</code>
-                  <SeverityTag severity={i.severity} />
-                </div>
-                <p className="mt-2 text-sm">
-                  {i.description ||
-                    `This traffic must be ${i.expect === "deny" ? "denied" : "allowed"}.`}
-                </p>
-                {i.evidence && (
-                  <div className="mt-3">
-                    <PacketTrace
-                      evidence={i.evidence}
-                      rules={report.rules}
-                      defaultAction={report.defaultAction}
-                    />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+    <section>
+      <h3 className="mb-1 font-bold">
+        {[invariants.length > 0 && "Invariants", queries.length > 0 && "queries"]
+          .filter(Boolean)
+          .join(" and ")
+          .replace(/^q/, "Q")}
+      </h3>
+      <div className="findings">
+        {invariants.map((i) => (
+          <Invariant key={`i/${i.id}`} invariant={i} report={report} />
+        ))}
+        {queries.map((q) => (
+          <Query key={`q/${q.id}`} query={q} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Line({
+  word,
+  style,
+  id,
+  children,
+}: {
+  word: string;
+  style: string;
+  id: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="finding">
+      <summary>
+        <span className={`w-19 shrink-0 text-[13px] font-semibold ${style}`}>{word}</span>
+        <code className="min-w-0 font-semibold">{id}</code>
+      </summary>
+      <div className="space-y-3 pb-4 text-sm leading-relaxed sm:pl-[5.75rem]">{children}</div>
+    </details>
+  );
+}
+
+function Invariant({ invariant: i, report }: { invariant: InvariantResult; report: Report }) {
+  return (
+    <Line word={invariantText[i.status]} style={invariantStyle[i.status]} id={i.id}>
+      <p>
+        {i.description && <span className="block">{i.description}</span>}
+        <span className="text-soft">
+          This traffic must be {i.expect === "deny" ? "denied" : "allowed"}. Severity:{" "}
+          {severityLabel[i.severity].toLowerCase()}.
+        </span>
+      </p>
+      {i.evidence && (
+        <PacketTrace
+          evidence={i.evidence}
+          rules={report.rules}
+          defaultAction={report.defaultAction}
+        />
       )}
-      {report.queries.length > 0 && (
-        <section>
-          <h3 className="mb-2 font-semibold">Queries</h3>
-          <ul className="space-y-3">
-            {report.queries.map((q) => (
-              <li key={q.id} className="rounded-lg border border-line bg-panel p-4 text-sm">
-                <code className="font-semibold">{q.id}</code>
-                {q.description && <p className="mt-1 text-soft">{q.description}</p>}
-                <p className="mt-2">{resultText[q.result]}</p>
-                <Example label="Allowed" packet={q.allowedExample} />
-                <Example label="Denied" packet={q.deniedExample} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-    </div>
+    </Line>
+  );
+}
+
+function Query({ query: q }: { query: QueryResult }) {
+  return (
+    <Line word={resultWord[q.result]} style="text-ink" id={q.id}>
+      {q.description && <p>{q.description}</p>}
+      <p>{resultText[q.result]}</p>
+      <Example label="Allowed" packet={q.allowedExample} />
+      <Example label="Denied" packet={q.deniedExample} />
+    </Line>
   );
 }
 
 function Example({ label, packet }: { label: string; packet: Packet | null }) {
   if (!packet) return null;
   return (
-    <p className="mt-1 [overflow-wrap:anywhere]">
+    <p className="[overflow-wrap:anywhere]">
       <span className="text-soft">{label}, for example: </span>
       <code>{describePacket(packet)}</code>
     </p>
   );
 }
 
-const ruleStatus: Record<RuleStatus, { label: string; style: string }> = {
-  effective: { label: "in effect", style: "text-soft" },
-  unreachable: { label: "never used", style: "font-semibold text-deny" },
-  redundant: { label: "redundant", style: "font-semibold text-note" },
-  inconclusive: { label: "not determined", style: "font-semibold text-warn" },
-};
-
-function Rules({ report, onRule }: Props) {
-  return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-panel">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Rules in evaluation order</caption>
-        <thead className="border-b border-line text-soft">
-          <tr>
-            <th scope="col" className="w-12 px-3 py-2 text-right font-semibold">
-              #
-            </th>
-            <th scope="col" className="px-3 py-2 font-semibold">
-              Rule
-            </th>
-            <th scope="col" className="px-3 py-2 font-semibold">
-              Action
-            </th>
-            <th scope="col" className="px-3 py-2 font-semibold">
-              Status
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {report.rules.map((r, i) => (
-            <tr key={r.id} className="border-b border-line align-baseline">
-              <td className="px-3 py-2 text-right font-mono text-xs tabular-nums text-soft">
-                {i + 1}
-              </td>
-              <td className="px-3 py-2">
-                {onRule ? (
-                  <button
-                    type="button"
-                    className="text-left hover:underline"
-                    onClick={() => onRule(r.id)}
-                    aria-label={`Show rule ${r.id} in the editor`}
-                  >
-                    <code>{r.id}</code>
-                  </button>
-                ) : (
-                  <code>{r.id}</code>
-                )}
-                {r.description && <p className="text-soft">{r.description}</p>}
-              </td>
-              <td className="px-3 py-2">
-                <ActionTag action={r.action} />
-              </td>
-              <td className={`whitespace-nowrap px-3 py-2 ${ruleStatus[r.status].style}`}>
-                {ruleStatus[r.status].label}
-              </td>
-            </tr>
-          ))}
-          <tr className="align-baseline">
-            <td />
-            <td className="px-3 py-2 text-soft">Everything else (default action)</td>
-            <td className="px-3 py-2">
-              <ActionTag action={report.defaultAction} />
-            </td>
-            <td />
-          </tr>
-        </tbody>
-      </table>
-    </div>
-  );
+function groupsOf(findings: Finding[], by: "class" | "severity") {
+  const all =
+    by === "class"
+      ? classes.map((c) => ({
+          label: classLabel[c],
+          findings: findings.filter((f) => f.class === c),
+        }))
+      : severities.map((s) => ({
+          label: severityLabel[s],
+          findings: findings.filter((f) => f.severity === s),
+        }));
+  return all.filter((g) => g.findings.length > 0);
 }
 
-function Empty({ title, children }: { title: string; children: ReactNode }) {
+function Findings({ report, onRule }: FindingProps) {
+  const [by, setBy] = useState<Grouping>("rule");
+  const { findings } = report;
+  // Findings are sorted by severity. The first one is open, to show that there is more to see.
+  const open = findings.find((f) => f.severity === "critical" || f.severity === "high");
   return (
-    <div className="rounded-lg border border-dashed border-line p-6">
-      <h3 className="font-semibold">{title}</h3>
-      <p className="mt-1 max-w-prose text-sm leading-relaxed text-soft">{children}</p>
-    </div>
+    <section>
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-6 gap-y-2">
+        <h3 className="font-bold">
+          {findings.length === 0 ? "Rules" : `Rules and ${plural(findings.length, "finding")}`}
+        </h3>
+        {findings.length > 0 && (
+          <fieldset className="flex flex-wrap items-center gap-x-4 text-sm">
+            <legend className="sr-only">Arrange findings by</legend>
+            {groupings.map((g) => (
+              <label key={g.key} className="flex cursor-pointer items-center gap-1.5 py-1">
+                <input
+                  type="radio"
+                  name="grouping"
+                  checked={by === g.key}
+                  onChange={() => setBy(g.key)}
+                  className="accent-ink"
+                />
+                {g.label}
+              </label>
+            ))}
+          </fieldset>
+        )}
+      </div>
+      {findings.length === 0 && (
+        <p className="mb-4 max-w-prose text-sm leading-relaxed text-soft">
+          No check reported a problem. This covers the checks described in the documentation, for
+          this policy as written. It says nothing about how your firewall was configured from it.
+        </p>
+      )}
+      {by === "rule" ? (
+        <RuleList report={report} onRule={onRule} open={open} />
+      ) : (
+        <div className="space-y-6">
+          {groupsOf(findings, by).map((group) => (
+            <section key={group.label}>
+              <h4 className="mb-1 text-sm font-semibold">
+                {group.label}{" "}
+                <span className="font-normal tabular-nums text-soft">{group.findings.length}</span>
+              </h4>
+              <div className="findings">
+                {group.findings.map((f) => (
+                  <FindingItem
+                    key={`${f.code}/${f.subject ?? ""}/${f.rules[0] ?? ""}`}
+                    finding={f}
+                    report={report}
+                    onRule={onRule}
+                    open={f === open}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }

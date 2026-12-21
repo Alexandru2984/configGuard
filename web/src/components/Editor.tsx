@@ -2,18 +2,24 @@ import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { jsonParseLinter } from "@codemirror/lang-json";
 import { bracketMatching, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { linter, lintGutter } from "@codemirror/lint";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type Range as Marked, StateEffect, StateField } from "@codemirror/state";
 import {
+  Decoration,
+  type DecorationSet,
   drawSelection,
   EditorView,
   highlightActiveLine,
   highlightActiveLineGutter,
   keymap,
   lineNumbers,
+  MatchDecorator,
+  ViewPlugin,
+  type ViewUpdate,
+  WidgetType,
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
-import { language, locateById, locatePointer, type Range } from "../lib/locate";
+import { language, locateAll, locateById, locatePointer, type Range } from "../lib/locate";
 
 export interface EditorHandle {
   getText(): string;
@@ -21,12 +27,14 @@ export interface EditorHandle {
   revealPointer(pointer: string): void;
   revealPosition(line: number, column: number): void;
   revealRule(id: string): void;
+  /** Marks rules that are never used, until the text changes. */
+  markUnused(ids: string[]): void;
 }
 
 /** Colors are custom properties, so the editor follows the page theme by itself. */
 const theme = EditorView.theme({
-  "&": { height: "100%", backgroundColor: "var(--panel)", color: "var(--ink)", fontSize: "13px" },
-  "&.cm-focused": { outline: "2px solid var(--accent)", outlineOffset: "-2px" },
+  "&": { height: "100%", backgroundColor: "var(--sunken)", color: "var(--ink)", fontSize: "13px" },
+  "&.cm-focused": { outline: "2px solid var(--ink)", outlineOffset: "-2px" },
   ".cm-scroller": {
     fontFamily: '"JetBrains Mono Variable", ui-monospace, monospace',
     lineHeight: "1.6",
@@ -38,25 +46,79 @@ const theme = EditorView.theme({
     color: "var(--soft)",
     borderColor: "var(--line)",
   },
+  ".cm-allow": { color: "var(--allow)", fontWeight: "600" },
+  ".cm-deny": { color: "var(--deny)", fontWeight: "600" },
+  ".cm-unused, .cm-unused span": { color: "var(--soft)", fontWeight: "400" },
+  ".cm-unused .cm-unused-note": { marginLeft: "2ch", color: "var(--warn)", fontWeight: "600" },
   ".cm-activeLine, .cm-activeLineGutter": {
-    backgroundColor: "color-mix(in srgb, var(--accent) 8%, transparent)",
+    backgroundColor: "color-mix(in srgb, var(--ink) 6%, transparent)",
   },
   "&.cm-focused .cm-selectionBackground, .cm-selectionBackground": {
-    backgroundColor: "color-mix(in srgb, var(--accent) 28%, transparent) !important",
+    backgroundColor: "color-mix(in srgb, var(--ink) 20%, transparent) !important",
   },
   ".cm-tooltip": {
-    backgroundColor: "var(--panel)",
+    backgroundColor: "var(--page)",
     color: "var(--ink)",
     borderColor: "var(--line)",
   },
 });
 
 const highlight = HighlightStyle.define([
-  { tag: tags.propertyName, color: "var(--ink)", fontWeight: "600" },
-  { tag: tags.string, color: "var(--accent)" },
-  { tag: [tags.number, tags.bool, tags.null], color: "var(--warn)" },
+  { tag: tags.propertyName, color: "var(--soft)" },
   { tag: [tags.separator, tags.brace, tags.squareBracket], color: "var(--soft)" },
 ]);
+
+/** Allow and deny are the only colored words, as everywhere else. */
+const actions = new MatchDecorator({
+  regexp: /"(allow|deny)"/g,
+  decoration: (match) => Decoration.mark({ class: `cm-${match[1]}` }),
+});
+
+const actionColors = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = actions.createDeco(view);
+    }
+    update(update: ViewUpdate) {
+      this.decorations = actions.updateDeco(update, this.decorations);
+    }
+  },
+  { decorations: (plugin) => plugin.decorations },
+);
+
+class UnusedNote extends WidgetType {
+  toDOM() {
+    const note = document.createElement("span");
+    note.className = "cm-unused-note";
+    note.textContent = "never used";
+    return note;
+  }
+}
+
+const setUnused = StateEffect.define<Range[]>();
+
+const unusedRules = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, transaction) {
+    for (const effect of transaction.effects) {
+      if (!effect.is(setUnused)) continue;
+      const found: Marked<Decoration>[] = [];
+      for (const { from, to } of effect.value) {
+        const doc = transaction.state.doc;
+        const first = doc.lineAt(from);
+        for (let n = first.number; n <= doc.lineAt(to).number; n++) {
+          found.push(Decoration.line({ class: "cm-unused" }).range(doc.line(n).from));
+        }
+        found.push(Decoration.widget({ widget: new UnusedNote(), side: 1 }).range(first.to));
+      }
+      return Decoration.set(found, true);
+    }
+    // The marks belong to the text that was analyzed.
+    return transaction.docChanged ? Decoration.none : marks;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
 
 function select(view: EditorView, range: Range | null) {
   if (!range) return;
@@ -103,6 +165,8 @@ export default function Editor({ ref, initialText, onChange }: Props) {
           language,
           linter(jsonParseLinter()),
           syntaxHighlighting(highlight),
+          actionColors,
+          unusedRules,
           theme,
           EditorView.lineWrapping,
           EditorView.contentAttributes.of({ "aria-label": "Policy document", tabindex: "0" }),
@@ -144,6 +208,12 @@ export default function Editor({ ref, initialText, onChange }: Props) {
     revealRule(id) {
       const editor = view.current;
       if (editor) select(editor, locateById(editor.state, "rules", id));
+    },
+    markUnused(ids) {
+      const editor = view.current;
+      if (!editor) return;
+      const ranges = locateAll(editor.state, "rules", new Set(ids));
+      editor.dispatch({ effects: setUnused.of(ranges) });
     },
   }));
 

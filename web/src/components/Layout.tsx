@@ -7,7 +7,7 @@ function NavLink({ href, children }: { href: string; children: ReactNode }) {
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`rounded px-2 py-1 text-sm font-medium hover:text-ink ${active ? "text-ink underline decoration-2 underline-offset-6" : "text-soft"}`}
+      className={`rounded px-2 py-1 text-sm font-medium hover:underline ${active ? "underline decoration-2 underline-offset-6" : "opacity-80"}`}
     >
       {children}
     </Link>
@@ -20,7 +20,7 @@ function ThemeButton() {
   return (
     <button
       type="button"
-      className="rounded p-1.5 text-soft hover:text-ink"
+      className="rounded p-1.5 opacity-80 hover:opacity-100"
       aria-label={`Use the ${other} theme`}
       onClick={() => {
         document.documentElement.dataset.theme = other;
@@ -45,11 +45,11 @@ export function Layout({ children }: { children: ReactNode }) {
     <div className="flex min-h-dvh flex-col">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded focus:bg-panel focus:px-3 focus:py-2"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded focus:bg-page focus:text-ink focus:px-3 focus:py-2"
       >
         Skip to content
       </a>
-      <header className="border-b border-line bg-panel">
+      <header className="on-bar bg-bar text-on-bar">
         <div className="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2.5 sm:px-6">
           <Link href="/" className="flex items-center gap-2 font-bold [font-stretch:115%]">
             <img src="/icon.svg" alt="" className="size-6" />

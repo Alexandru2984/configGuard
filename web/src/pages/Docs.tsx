@@ -45,7 +45,7 @@ export function Docs() {
         their own rules.
       </p>
       <h2>The document</h2>
-      <pre className="whitespace-pre-wrap break-words rounded-lg border border-line bg-panel p-4 font-mono text-[13px] leading-relaxed">
+      <pre className="whitespace-pre-wrap break-words bg-sunken p-4 font-mono text-[13px] leading-relaxed">
         {example}
       </pre>
       <Table
@@ -159,7 +159,7 @@ export function Docs() {
 
 function Table({ caption, head, rows }: { caption: string; head: string[]; rows: ReactNode[][] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-line bg-panel">
+    <div className="overflow-x-auto border-y border-line">
       <table className="w-full text-left text-[15px]">
         <caption className="sr-only">{caption}</caption>
         <thead className="border-b border-line text-sm text-soft">

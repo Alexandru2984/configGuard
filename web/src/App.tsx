@@ -8,10 +8,12 @@ import { SavedReport } from "./pages/SavedReport";
 
 // The editor is most of the code, so other pages do not wait for it.
 const Analyze = lazy(() => import("./pages/Analyze"));
+const Compare = lazy(() => import("./pages/Compare"));
 
 const titles: Record<string, string> = {
   "/": "ConfigGuard",
   "/analyze": "Analyze a policy · ConfigGuard",
+  "/compare": "Compare two versions · ConfigGuard",
   "/report": "Saved report · ConfigGuard",
   "/docs": "Documentation · ConfigGuard",
   "/privacy": "Privacy · ConfigGuard",
@@ -29,6 +31,7 @@ export function App() {
         <Switch>
           <Route path="/" component={Home} />
           <Route path="/analyze" component={Analyze} />
+          <Route path="/compare" component={Compare} />
           <Route path="/report" component={SavedReport} />
           <Route path="/docs" component={Docs} />
           <Route path="/privacy" component={Privacy} />

@@ -1,3 +1,6 @@
+import serverNext from "../../../fixtures/comparisons/server-next.rules?raw";
+import threeTierNext from "../../../fixtures/comparisons/three-tier-next.json?raw";
+import threeTierReordered from "../../../fixtures/comparisons/three-tier-reordered.json?raw";
 import server from "../../../fixtures/iptables/server.rules?raw";
 import misconfigured from "../../../fixtures/policies/misconfigured.json?raw";
 import threeTier from "../../../fixtures/policies/three-tier.json?raw";
@@ -30,4 +33,34 @@ export const samples: Sample[] = [
 export function sampleText(key: string | null): string {
   if (key === "none") return "";
   return (samples.find((s) => s.key === key) ?? samples[0])?.text ?? blank;
+}
+
+export interface VersionPair {
+  key: string;
+  label: string;
+  before: string;
+  after: string;
+}
+
+export const versionPairs: VersionPair[] = [
+  { key: "iptables", label: "iptables rules, edited", before: server, after: serverNext },
+  {
+    key: "three-tier",
+    label: "Policy with a wider network",
+    before: threeTier,
+    after: threeTierNext,
+  },
+  {
+    key: "reordered",
+    label: "Policy written differently",
+    before: threeTier,
+    after: threeTierReordered,
+  },
+];
+
+/** The versions to start with. "none" leaves both editors empty. */
+export function versionPair(key: string | null): { before: string; after: string } {
+  const empty = { before: "", after: "" };
+  if (key === "none") return empty;
+  return versionPairs.find((p) => p.key === key) ?? versionPairs[0] ?? empty;
 }

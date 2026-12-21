@@ -62,6 +62,18 @@ export function Docs() {
         Only the filter table is read. Addresses are those after destination NAT, so for Docker they
         are the addresses of containers. IPv6 rules and nftables rules are rejected.
       </p>
+      <h2>Comparing two versions</h2>
+      <p>
+        A comparison lists the traffic that two versions treat differently: one entry for every pair
+        of rules, one from each version, with a packet as an example. If it is complete and lists
+        nothing, both versions decide every packet alike, however different they look. Invariants
+        and queries are not compared; analyze the new version to check them.
+      </p>
+      <p>
+        A conditional rule whose conditions did not change is taken to apply to the same packets in
+        both versions. For iptables rules, one chain and one choice of interfaces is compared at a
+        time, so repeat the comparison for the others.
+      </p>
       <h2>The policy document</h2>
       <pre className="whitespace-pre-wrap break-words bg-sunken p-4 font-mono text-[13px] leading-relaxed">
         {example}
@@ -99,7 +111,8 @@ export function Docs() {
             <code key="k">conditional</code>,
             <>
               Optional. With <code>true</code>, the rule has further conditions and may not apply.
-              Every answer then covers both possibilities.
+              Every answer then covers both possibilities. A text in <code>condition</code> can say
+              what they are; it is only used to recognize the same conditions in another version.
             </>,
           ],
           [
@@ -165,8 +178,8 @@ export function Docs() {
         <p>
           A document has at most {version.limits.documentBytes / 1024} KiB, {version.limits.rules}{" "}
           rules, {version.limits.zones} zones, {version.limits.invariants} invariants and{" "}
-          {version.limits.queries} queries. Every analysis has the same work limit. If it is
-          reached, the report is marked incomplete and lists the checks without an answer.
+          {version.limits.queries} queries. Every analysis or comparison has the same work limit. If
+          it is reached, the report is marked incomplete and lists the checks without an answer.
         </p>
       ) : (
         <p>The limits of this server are not available at the moment.</p>

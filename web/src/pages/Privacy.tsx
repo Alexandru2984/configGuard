@@ -14,7 +14,8 @@ export function Privacy() {
       <h2>Your policy</h2>
       <p>
         The policy or the iptables output is sent to the server over HTTPS, analyzed in memory and
-        discarded when the request ends. It is not written to a database, a file or a log.
+        discarded when the request ends. It is not written to a database, a file or a log. The same
+        holds for both versions in a comparison and for its result.
       </p>
       <h2>Saved reports</h2>
       {version && !version.storage.enabled ? (

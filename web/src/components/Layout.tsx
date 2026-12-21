@@ -57,6 +57,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </Link>
           <nav aria-label="Main" className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
             <NavLink href="/analyze">Analyze</NavLink>
+            <NavLink href="/compare">Compare</NavLink>
             <NavLink href="/docs">Documentation</NavLink>
             <NavLink href="/privacy">Privacy</NavLink>
           </nav>

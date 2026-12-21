@@ -193,6 +193,43 @@ test("shows hostile text as text", async ({ page }) => {
   await expect(page).toHaveTitle("Analyze a policy · ConfigGuard");
 });
 
+test("compares two versions and leads to the rules of each", async ({ page }) => {
+  await page.goto("/compare");
+  await page.getByRole("button", { name: "Compare versions" }).click();
+  await expect(page.getByText("1 newly allowed, 1 newly denied")).toBeVisible();
+  const selected = async () => {
+    await page.keyboard.press("ControlOrMeta+c");
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  await page.getByRole("button", { name: "Show rule INPUT-9 in the new version" }).click();
+  await expect(page.getByRole("textbox", { name: "New version" })).toBeFocused();
+  expect(await selected()).toBe("-A INPUT -p udp -m udp --dport 51820 -j ACCEPT");
+  await page.getByRole("button", { name: "Show rule INPUT-11 in the current version" }).click();
+  await expect(page.getByRole("textbox", { name: "Current version" })).toBeFocused();
+  expect(await selected()).toBe("-A INPUT -j REJECT --reject-with icmp-port-unreachable");
+
+  await page.getByLabel("New connections in chain").selectOption("FORWARD");
+  await expect(page.getByText("Both versions decide every packet alike")).toBeVisible();
+
+  await page.getByLabel("Load an example").selectOption("reordered");
+  await expect(page.getByText("Both versions decide every packet alike")).toBeHidden();
+  await page.getByRole("button", { name: "Compare versions" }).click();
+  await expect(page.getByText("Both versions decide every packet alike")).toBeVisible();
+  await expect(page.getByLabel("New connections in chain")).toBeHidden();
+});
+
+test("shows a problem in the version that has it", async ({ page }) => {
+  await page.goto("/compare?sample=three-tier");
+  await page.getByLabel("Current version file").setInputFiles({
+    name: "current.json",
+    mimeType: "application/json",
+    buffer: Buffer.from('{"schemaVersion": 1, "name": "x", "defaultAction": "maybe", "rules": []}'),
+  });
+  await page.getByRole("button", { name: "Compare versions" }).click();
+  await page.getByRole("button", { name: /defaultAction/ }).click();
+  await expect(page.getByRole("textbox", { name: "Current version" })).toBeFocused();
+});
+
 test("works with the keyboard alone", async ({ page }) => {
   await page.goto("/analyze?sample=three-tier");
   await editor(page).focus();
@@ -224,6 +261,11 @@ for (const scheme of ["light", "dark"] as const) {
       await noViolations(page);
       await noHorizontalScroll(page);
     }
+    await page.goto("/compare");
+    await page.getByRole("button", { name: "Compare versions" }).click();
+    await expect(page.getByText("1 newly allowed, 1 newly denied")).toBeVisible();
+    await noViolations(page);
+    await noHorizontalScroll(page);
     await page.goto("/analyze?sample=misconfigured");
     await analyze(page);
     for (const grouping of ["Rule", "Category"]) {

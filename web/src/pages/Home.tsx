@@ -57,6 +57,13 @@ export function Home() {
               Open this example
             </Link>
           </div>
+          <p className="mt-5 max-w-lg leading-relaxed text-soft">
+            Changing rules?{" "}
+            <Link href="/compare?sample=none" className="link">
+              Compare two versions
+            </Link>{" "}
+            to see which traffic they treat differently before you apply the new one.
+          </p>
         </div>
         <Example />
       </section>
@@ -103,6 +110,7 @@ export function Home() {
               <li>Every packet shown really gets the action shown.</li>
               <li>If an invariant is said to hold, no packet of the model breaks it.</li>
               <li>Deleting all unused and redundant rules together changes no decision.</li>
+              <li>If two versions are said to decide alike, no packet is treated differently.</li>
               <li>The rule list made from iptables chains allows whatever the chains allow.</li>
             </ul>
           </div>

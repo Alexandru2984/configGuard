@@ -5,6 +5,7 @@
  * it saves reports; otherwise the tests expect that saving is refused.
  */
 import { readFileSync } from "node:fs";
+import { connect } from "node:net";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import addFormats from "ajv-formats";
 import { describe, expect, it } from "vitest";
@@ -197,5 +198,94 @@ describe.runIf(!storage)("without storage", () => {
     const policy = read("fixtures/policies/three-tier.json");
     await expectError(await post("/analyses?store=true", policy), 409, "storage_disabled");
     await expectError(await fetch(`${base}/analyses/${"0".repeat(32)}`), 409, "storage_disabled");
+  });
+});
+
+/** Sends raw bytes and returns the start of the answer, or an empty string if there is none. */
+function send(bytes: string) {
+  const { hostname, port } = new URL(base);
+  return new Promise<string>((resolve) => {
+    const socket = connect(Number(port), hostname, () => socket.write(bytes, "latin1"));
+    let answer = "";
+    socket.on("data", (chunk) => {
+      answer += chunk.toString("latin1");
+      socket.destroy();
+    });
+    socket.on("error", () => {});
+    socket.on("close", () => resolve(answer.split("\r\n")[0] ?? ""));
+  });
+}
+
+// These take several seconds each and do not depend on each other.
+describe.concurrent("under attack", () => {
+  const head = "POST /api/v1/analyses HTTP/1.1\r\nHost: a\r\nContent-Type: application/json\r\n";
+
+  it("rejects ambiguous and malformed requests", async ({ expect }) => {
+    const both = `${head}Content-Length: 4\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n`;
+    expect(await send(both)).toMatch(/ 400 /);
+    expect(await send("\x16\x03\x01\x02".repeat(30))).toMatch(/ 400 |^$/);
+    expect(await send("GET /api/v1/health HTTP/1.1\r\n\r\n")).toMatch(/ 400 /);
+  });
+
+  it("does not wait for stalled clients", async ({ expect }) => {
+    const start = Date.now();
+    const answers = await Promise.all([
+      send("GET /api/v1/health HTT"),
+      send(`${head}Content-Length: 100\r\n\r\n{`),
+    ]);
+    expect(answers[0]).not.toMatch(/ 200 /);
+    expect(answers[1]).toMatch(/ 408 /);
+    expect(Date.now() - start).toBeLessThan(15_000);
+  });
+
+  it("limits running analyses and keeps answering other requests", async ({ expect }) => {
+    // Boxes that are shifted in every dimension fragment each other and use up the work limit.
+    const ip = (n: number) => [24, 16, 8, 0].map((shift) => (n >>> shift) & 255).join(".");
+    const rules = Array.from({ length: 1000 }, (_, i) => ({
+      id: `r${i}`,
+      action: i % 2 ? "allow" : "deny",
+      protocol: "tcp",
+      source: `${ip(i * 1000)}-${ip(i * 1000 + 700_000)}`,
+      destination: `${ip(i * 7000)}-${ip(i * 7000 + 900_000)}`,
+      sourcePorts: `${i * 7}-${i * 7 + 30_000}`,
+      destinationPorts: `${i * 7}-${i * 7 + 30_000}`,
+    }));
+    const any = { protocol: "any", source: "any", destination: "any" };
+    const invariants = [{ id: "x", ...any, expect: "deny" }];
+    const worst = JSON.stringify({
+      schemaVersion: 1,
+      name: "w",
+      defaultAction: "deny",
+      rules,
+      invariants,
+    });
+
+    const analyses = Promise.all(
+      Array.from({ length: 12 }, async () => {
+        const response = await post("/analyses", worst);
+        const body = await response.json();
+        return { status: response.status, complete: body.report?.complete, code: body.error?.code };
+      }),
+    );
+    let done = false;
+    analyses.finally(() => {
+      done = true;
+    });
+    let slowest = 0;
+    while (!done) {
+      const start = Date.now();
+      expect((await fetch(`${base}/health`)).status).toBe(200);
+      slowest = Math.max(slowest, Date.now() - start);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    const results = await analyses;
+    const finished = results.filter((r) => r.status === 200);
+    const refused = results.filter((r) => r.status === 503);
+    expect(finished.length).toBeGreaterThan(0);
+    expect(finished.every((r) => r.complete === false)).toBe(true);
+    expect(refused.length).toBeGreaterThan(0);
+    expect(refused.every((r) => r.code === "busy")).toBe(true);
+    expect(finished.length + refused.length).toBe(results.length);
+    expect(slowest).toBeLessThan(1500);
   });
 });

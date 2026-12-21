@@ -1,0 +1,10 @@
+name = "configguard"
+version = "0.1.0"
+defaultTargets = ["ConfigGuard"]
+
+[leanOptions]
+autoImplicit = false
+relaxedAutoImplicit = false
+
+[[lean_lib]]
+name = "ConfigGuard"

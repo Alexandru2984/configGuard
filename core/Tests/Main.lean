@@ -1,5 +1,6 @@
 import Tests.Decoding
 import Tests.Golden
+import Tests.Iptables
 import Tests.Limits
 import Tests.Properties
 import Tests.Unit
@@ -16,7 +17,9 @@ def main (args : List String) : IO UInt32 := do
     ("addresses", addresses), ("prefixes", prefixes), ("json", json), ("rejected", rejected),
     ("accepted", accepted), ("evaluation", evaluation fixtures),
     ("golden", golden fixtures update), ("limits", limits),
-    ("conditional", conditionalPolicies 1 600),
+    ("import-samples", importSamples fixtures update), ("import-rejected", importRejected),
+    ("import-rules", importRules), ("import-random-1", randomRulesets 1 400),
+    ("import-random-2", randomRulesets 2 400), ("conditional", conditionalPolicies 1 600),
     ("properties-1", randomPolicies 1 1500), ("properties-2", randomPolicies 2 1500),
     ("properties-3", randomPolicies 3 1500), ("properties-4", randomPolicies 4 1500)]
   for name in wanted do

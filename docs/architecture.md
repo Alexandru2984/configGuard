@@ -30,7 +30,9 @@ while typing and shows what the API returns.
 | `Model`, `Eval` | Packets, rules, first-match semantics |
 | `Search` | Bounded search for a packet with a given decision |
 | `Prune` | Unused and redundant rules |
-| `Json`, `Policy`, `Decode` | Strict JSON and the document format |
+| `Json`, `Policy`, `Decode`, `Export` | Strict JSON and the document format, in both directions |
+| `Chain` | Chains with calls and unknown conditions, and their translation to a rule list, with proofs |
+| `Iptables` | Reading `iptables-save` output into chains |
 | `Analyze`, `Render` | Findings and JSON output |
 
 ## Request path

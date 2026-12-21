@@ -51,6 +51,27 @@ private def measure (name : String) (p : Policy) (complete : Option Bool) (maxMs
     if status matches .inconclusive then
       check s!"{name} reports '{i.id}' as open" (r.inconclusive.any (· == s!"invariant '{i.id}'"))
 
+/-- Calls that double at every level, with as many ports and partial returns as a rule can have. -/
+private def doubling (levels : Nat) : String :=
+  let ports (from' : Nat) : String :=
+    ",".intercalate ((List.range 7).map fun j => s!"{from' + 20 * j}:{from' + 20 * j + 9}")
+  let chains := (List.range levels).flatMap fun i => [
+    s!"-A c{i} -s {i + 1}.0.0.0/9 -d {i + 1}.0.0.0/9 -p tcp -m multiport --dports {ports i} -j RETURN",
+    s!"-A c{i} ! -s {i + 1}.0.0.0/10 -p tcp -m multiport ! --sports {ports (3 * i)} -j c{i + 1}",
+    s!"-A c{i} -p tcp -m multiport ! --dports {ports (5 * i)} -j c{i + 1}"]
+  "\n".intercalate (["*filter", ":INPUT DROP"] ++ (List.range (levels + 1)).map (s!":c{·} -") ++
+    ["-A INPUT -j c0"] ++ chains ++ [s!"-A c{levels} -p tcp -m tcp --dport 5000 -j ACCEPT", "COMMIT"])
+
+private def measureImport (name text : String) (maxMs : Nat) : TestM Unit := do
+  let start ← IO.monoMsNow
+  let result := match Iptables.read text with
+    | .ok i => s!"{i.policy.rules.length} rules"
+    | .error issues => issues[0]!.message
+  IO.println s!"  {name}: {result}"
+  let elapsed := (← IO.monoMsNow) - start
+  IO.println s!"  {name}: {elapsed} ms"
+  check s!"{name} within {maxMs} ms" (elapsed ≤ maxMs) s!"{elapsed} ms"
+
 def limits : TestM Unit := do
   let isolated : Invariant := {
     id := "isolated", description := "", matcher := everything, expect := .deny, severity := .high }
@@ -59,5 +80,10 @@ def limits : TestM Unit := do
     tcp i .allow [⟨0, 9⟩] [⟨0, 9⟩] [⟨0, 9⟩])) none 20000
   measure "fragmenting" (policy (fragmenting 1000) [isolated]) none 20000
   measure "grid" (policy (grid 16) [isolated]) none 20000
+  for levels in [6, 8, 9, 10, 15] do measureImport s!"doubling {levels}" (doubling levels) 20000
+  measureImport "returns" ("\n".intercalate (["*filter", ":INPUT DROP", ":r -", "-A INPUT -j r"] ++
+    (List.range 2500).map (fun i =>
+      s!"-A r -s {i % 200 + 1}.{i % 256}.0.0/16 -d {i / 256}.{i % 256}.0.0/16 -j RETURN") ++
+    ["-A r -j ACCEPT"])) 20000
 
 end Tests

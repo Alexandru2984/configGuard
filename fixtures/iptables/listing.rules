@@ -1,0 +1,18 @@
+-P INPUT ACCEPT
+-P FORWARD ACCEPT
+-P OUTPUT ACCEPT
+-N filter-in
+-N reject
+-A INPUT -g filter-in
+-A INPUT -p tcp -m tcp --dport 23 -j ACCEPT
+-A filter-in ! -i eth+ -j ACCEPT
+-A filter-in -p tcp -m tcp ! --tcp-flags FIN,SYN,RST,ACK SYN -m conntrack --ctstate NEW -j DROP
+-A filter-in -p tcp -m tcp --tcp-flags FIN,SYN,RST,ACK SYN -m tcp --dport 25 -j ACCEPT
+-A filter-in ! -p tcp -m iprange --src-range 10.0.0.5-10.0.0.9 -j ACCEPT
+-A filter-in -p gre -j ACCEPT
+-A filter-in -p sctp -m sctp --dport 5000 -j ACCEPT
+-A filter-in -p udp -m udp ! --sport 1:1023 -m udp --dport 1194 -j NFQUEUE --queue-num 0
+-A filter-in -d 192.0.2.0/24 -j reject
+-A reject -m addrtype --src-type BROADCAST -j RETURN
+-A reject -p tcp -j REJECT --reject-with tcp-reset
+-A reject -j REJECT --reject-with icmp-port-unreachable

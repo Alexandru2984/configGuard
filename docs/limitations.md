@@ -6,12 +6,13 @@ Not supported in schema version 1:
 
 - IPv6. Documents that contain IPv6 addresses are rejected. A firewall that also filters IPv6 needs a
   separate review of those rules.
-- Connection state, such as "established" or "related".
+- Connection state, such as "established" or "related". The [iptables import](iptables.md) looks at new
+  connections only.
 - NAT, routing, network interfaces and traffic direction.
 - ICMP types and codes, TCP flags, fragments, and protocols other than TCP, UDP and ICMP by name.
 - Host names, users, applications and schedules.
-- Import from firewall products. Policies are written in the ConfigGuard format, and a mistake made
-  while translating is not detected.
+- Import from firewall products other than iptables. A mistake made while translating rules by hand is
+  not detected.
 
 ## Meaning of a report
 

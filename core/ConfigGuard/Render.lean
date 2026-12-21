@@ -1,5 +1,6 @@
 import ConfigGuard.Analyze
 import ConfigGuard.Decode
+import ConfigGuard.Iptables
 
 /-!
 # JSON output
@@ -121,6 +122,17 @@ def summary (p : Policy) : Json := .obj #[
   ("zones", p.zones.length),
   ("invariants", p.invariants.length),
   ("queries", p.queries.length)]
+
+/-- An imported policy, with what was chosen and what else could have been. -/
+def imported (i : Iptables.Imported) : Json := .obj #[
+  ("chain", i.chain),
+  ("chains", .ofList .str i.chains),
+  ("inInterface", i.input),
+  ("outInterface", i.output),
+  ("interfaces", .ofList .str i.interfaces),
+  ("policy", Export.policy i.policy),
+  ("lines", .ofList (fun n : Nat => n) i.lines),
+  ("skipped", .ofList (fun (line, why) => .obj #[("line", line), ("reason", why.name)]) i.skipped)]
 
 end Render
 

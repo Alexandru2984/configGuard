@@ -17,11 +17,12 @@ lake build configguard
 .lake/build/bin/configguard analyze ../fixtures/policies/misconfigured.json
 ./test.sh                                    # build, axiom audit, all suites
 .lake/build/bin/tests json golden            # some suites
-.lake/build/bin/tests --update golden        # rewrite expected reports; review the diff
+.lake/build/bin/tests --update golden import-samples    # rewrite expected output; review the diff
 ```
 
+`configguard import-iptables FILE` prints the policy made from [iptables rules](iptables.md).
 `configguard analyze` exits with 0 if all invariants hold and the analysis is complete, 1 if not, and
-2 if the policy is rejected.
+2 if the policy is rejected. The import exits with 0 or 2.
 
 ```sh
 lake build configguard-server

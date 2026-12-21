@@ -36,9 +36,15 @@ Invariants, queries and unused rules are decided for **every** IPv4 packet, not 
 proofs cover the evaluation and the search. They do not cover reading the document, the web service,
 or whether a real firewall was configured the way the document says. Risk findings are judgements.
 
-IPv6, connection state, NAT and importing from firewall products are not supported. Read
+IPv6, connection state and NAT are not supported. Read
 [formal verification](docs/formal-verification.md) and [limitations](docs/limitations.md) before
 relying on a report.
+
+## iptables
+
+The output of `iptables-save` can be analyzed directly: called chains are followed, and the result
+tells what happens to new connections on the interfaces you choose. That the resulting rule list
+allows whatever the chains allow is proved. [What is read and how](docs/iptables.md).
 
 ## Run it
 
@@ -60,6 +66,7 @@ service within its rate limits.
 | | |
 |---|---|
 | [Policy semantics](docs/policy-semantics.md) | Document format, evaluation, findings, severities |
+| [iptables import](docs/iptables.md) | What is read and how it is translated |
 | [Formal verification](docs/formal-verification.md) | What is proved, tested and assumed |
 | [Limitations](docs/limitations.md) | What is not modeled, and limits |
 | [Architecture](docs/architecture.md) | Components and decisions |

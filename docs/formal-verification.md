@@ -23,6 +23,8 @@ range.
 | Skipping rules that cannot match changes nothing | `evaluate_relevant` | `Search.lean` |
 | A rule reported as unused is matched entirely by earlier rules | `covered_yes` | `Prune.lean` |
 | A rule reported as used decides at least one packet | `covered_no` | `Prune.lean` |
+| Whatever a chain with calls, returns and unknown conditions does with a packet, the rule list made from it can do as well | `Chain.toRules_sound` | `Chain.lean` |
+| Without conditional rules, the list and the chain agree on every packet | `Chain.toRules_exact` | `Chain.lean` |
 | Removing all unused and redundant rules together changes no decision | `prune_equivalent` | `Prune.lean` |
 
 `findPacket` answers invariants, queries and the zone checks. Its two theorems are what makes
@@ -50,6 +52,11 @@ library, not Mathlib.
 - **Reading JSON and decoding it into a policy** (`Json.lean`, `Decode.lean`). A mistake here would
   make the analyzer reason correctly about the wrong policy. There are tests for every rejection
   code, for boundary values and for hand-computed evaluations.
+- **Reading iptables rules** (`Iptables.lean`): the text, the conditions that depend on interfaces and
+  connection states, and the meaning of each option. [iptables.md](iptables.md) documents them. Random
+  rule sets are written as text, imported and compared packet by packet with an interpreter that
+  follows the calls and shares no code with the importer. The documents that the importer writes
+  (`Export.lean`) are decoded again and compared.
 - **Turning results into findings** (`Analyze.lean`): which code, class, severity and text belong to
   a result, and which rules are listed.
 - **JSON output, the web service, storage and the user interface.**

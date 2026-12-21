@@ -18,7 +18,8 @@ private def advertised : List Name := [
   ``ConfigGuard.IPv4.Cidr.mem_toInterval_iff_bits, ``ConfigGuard.mem_allPackets,
   ``ConfigGuard.findPacket_found, ``ConfigGuard.findPacket_absent, ``ConfigGuard.covered_yes,
   ``ConfigGuard.covered_no, ``ConfigGuard.prune_equivalent, ``ConfigGuard.orderByPriority_perm,
-  ``ConfigGuard.orderByPriority_sorted, ``ConfigGuard.favoring_complete]
+  ``ConfigGuard.orderByPriority_sorted, ``ConfigGuard.favoring_complete,
+  ``ConfigGuard.Chain.toRules_sound, ``ConfigGuard.Chain.toRules_exact]
 
 run_cmd do
   let env ← getEnv

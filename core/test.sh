@@ -6,6 +6,7 @@ lake build ConfigGuard configguard tests Tests
 status=0
 pids=
 for suites in "addresses prefixes json rejected accepted evaluation golden" limits \
+    "import-samples import-rejected import-rules import-random-1 import-random-2" \
     conditional properties-1 properties-2 properties-3 properties-4; do
     # shellcheck disable=SC2086 # Several suites in one process.
     ./.lake/build/bin/tests $suites &

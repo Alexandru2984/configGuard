@@ -1,0 +1,73 @@
+import { request as httpRequest } from "node:http";
+import { expect, test } from "@playwright/test";
+import { randomAddress } from "./address";
+
+const policy = { schemaVersion: 1, name: "x", defaultAction: "deny", rules: [] };
+
+/** Sends the path exactly as written, which other clients would normalize. */
+function raw(base: string, path: string) {
+  return new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const { hostname, port } = new URL(base);
+    const request = httpRequest({ hostname, port, path }, (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => {
+        body += chunk;
+      });
+      response.on("end", () => resolve({ status: response.statusCode ?? 0, body }));
+    });
+    request.on("error", reject);
+    request.end();
+  });
+}
+
+test("sends security headers", async ({ request }) => {
+  for (const path of ["/", "/theme.js", "/docs"]) {
+    const headers = (await request.get(path)).headers();
+    expect(headers["content-security-policy"]).toContain("default-src 'none'");
+    expect(headers["content-security-policy"]).not.toContain("unsafe");
+    expect(headers["x-content-type-options"]).toBe("nosniff");
+    expect(headers["referrer-policy"]).toBe("no-referrer");
+    expect(headers.server).not.toMatch(/\d/);
+  }
+  const api = (await request.get("/api/v1/health")).headers();
+  expect(api["cache-control"]).toBe("no-store");
+  expect(api["x-content-type-options"]).toBe("nosniff");
+});
+
+test("does not lead to internal addresses", async ({ baseURL }) => {
+  const paths = [
+    "/metrics",
+    "/api/metrics",
+    "/api/v1/../../metrics",
+    "/api/v1/..%2f..%2fmetrics",
+    "/metrics/../api/v1/health",
+    "/metrics/..%2fapi/v1/health",
+    "/metrics%3f/../api/v1/health",
+    "//metrics",
+  ];
+  for (const path of paths) {
+    const { body } = await raw(baseURL ?? "", path);
+    expect(body, path).not.toContain("configguard_");
+  }
+});
+
+test("limits analyses per client address", async ({ request }) => {
+  const send = (address: string) =>
+    request.post("/api/v1/analyses", { data: policy, headers: { "X-Real-IP": address } });
+  const address = randomAddress();
+  const responses = await Promise.all(Array.from({ length: 16 }, () => send(address)));
+  const limited = responses.filter((r) => r.status() === 429);
+  expect(limited.length).toBeGreaterThanOrEqual(4);
+  expect(await limited[0]?.json()).toMatchObject({ error: { code: "rate_limited" } });
+  expect((await send(randomAddress())).status()).not.toBe(429);
+});
+
+test("rejects large bodies in the format of the API", async ({ request }) => {
+  const response = await request.post("/api/v1/analyses", {
+    data: " ".repeat(400_000),
+    headers: { "Content-Type": "application/json", "X-Real-IP": randomAddress() },
+  });
+  expect(response.status()).toBe(413);
+  expect(await response.json()).toMatchObject({ error: { code: "document_too_large" } });
+});

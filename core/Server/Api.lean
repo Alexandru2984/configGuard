@@ -1,0 +1,242 @@
+import ConfigGuard
+import Server.Gate
+import Server.Log
+import Server.Metrics
+import Server.Store
+
+/-!
+# REST API
+
+Routing and responses, independent of the HTTP library. `api/openapi.yaml` is the public contract.
+Clients get a stable error code and a request identifier; details of internal failures only go to
+the log.
+-/
+
+namespace Server
+open ConfigGuard Std.Async
+
+structure App where
+  settings : Settings
+  gate : Gate
+  metrics : Metrics
+
+structure Response where
+  status : Nat
+  /-- JSON text, or `none` for an empty body. -/
+  body : Option String
+  headers : List (String × String) := []
+  contentType : String := "application/json; charset=utf-8"
+
+/-- What a client is told about a failure. -/
+structure Failure where
+  status : Nat
+  code : String
+  message : String
+  issues : Array Issue := #[]
+  headers : List (String × String) := []
+
+abbrev Handler := ExceptT Failure Async
+
+namespace Api
+
+private def json (status : Nat) (j : Json) : Response := { status, body := some j.render }
+
+def failure (requestId : String) (f : Failure) : Response :=
+  let base : Array (String × Json) :=
+    #[("code", f.code), ("message", f.message), ("requestId", requestId)]
+  let fields := if f.issues.isEmpty then base
+    else base.push ("issues", .arr (f.issues.map Render.issue))
+  { json f.status (.obj #[("error", .obj fields)]) with headers := f.headers }
+
+private def notFound : Failure :=
+  { status := 404, code := "not_found", message := "There is nothing at this address." }
+
+private def analysisNotFound : Failure :=
+  { status := 404, code := "analysis_not_found"
+    message := "This analysis does not exist, has expired or was deleted." }
+
+/-- Runs a storage operation on its own thread and hides the reason of a failure. -/
+private def storage {α : Type} (app : App) (action : IO α) : Handler α := do
+  unless app.settings.storage do
+    throw { status := 409, code := "storage_disabled"
+            message := "This server does not save analyses." }
+  let task : Task (Except IO.Error α) ← IO.asTask action (prio := .dedicated)
+  let result ← (await task : Async (Except IO.Error α))
+  match result with
+  | .ok a => return a
+  | .error e =>
+    app.metrics.countStorageError
+    Log.error "storage_failed" #[("reason", toString e)]
+    throw { status := 503, code := "storage_unavailable"
+            message := "Saved analyses are temporarily unavailable.", headers := [("Retry-After", "10")] }
+
+private def readDocument (body : ByteArray) : Handler Policy := do
+  match readPolicy body with
+  | .ok p => return p
+  | .error issues => do
+    let malformed := issues.any (·.kind == .syntax)
+    throw {
+      status := if malformed then 400 else 422
+      code := if malformed then "malformed_document" else "invalid_policy"
+      message := if malformed then "The document cannot be read as JSON."
+        else "The document is not a valid policy."
+      issues }
+
+/-- An analysis as text. The report is already JSON and is inserted as is. -/
+private def analysisBody (saved : Option Store.Saved) (report : String) : String :=
+  let text (f : Store.Saved → String) : String :=
+    (match saved with | some s => Json.str (f s) | none => Json.null).render
+  s!"\{\"id\":{text (·.id)},\"createdAt\":{text (·.createdAt)},\
+    \"expiresAt\":{text (·.expiresAt)},\"report\":{report}}"
+
+private def health (app : App) : Handler Response := do
+  let ping : Handler String := do
+    storage app Store.ping
+    return "ok"
+  let state ← if !app.settings.storage then pure "disabled"
+    else tryCatchThe Failure ping fun _ => pure "unavailable"
+  return json 200 (.obj #[
+    ("status", if state == "unavailable" then "degraded" else "ok"), ("storage", state)])
+
+private def version (app : App) : Response :=
+  json 200 (.obj #[
+    ("engineVersion", engineVersion),
+    ("schemaVersion", schemaVersion),
+    ("lean", Lean.versionString),
+    ("limits", .obj #[
+      ("documentBytes", Limits.bytes), ("rules", Limits.rules), ("zones", Limits.zones),
+      ("invariants", Limits.invariants), ("queries", Limits.queries), ("work", workLimit)]),
+    ("storage", .obj #[
+      ("enabled", app.settings.storage),
+      ("retentionHours", if app.settings.storage then app.settings.retentionHours else .null)])])
+
+private def validate (body : ByteArray) : Response :=
+  match readPolicy body with
+  | .ok p => json 200 (.obj #[
+      ("valid", true), ("issues", .arr #[]), ("policy", Render.summary p)])
+  | .error issues => json 200 (.obj #[
+      ("valid", false), ("issues", .arr (issues.map Render.issue)), ("policy", .null)])
+
+private def createAnalysis (app : App) (store : Bool) (body : ByteArray) : Handler Response := do
+  if store && !app.settings.storage then
+    throw { status := 409, code := "storage_disabled"
+            message := "This server does not save analyses. Repeat the request without 'store'." }
+  let policy ← readDocument body
+  let start ← IO.monoMsNow
+  let result ← (app.gate.run fun () =>
+    let report := analyze policy
+    ((Render.report report).render, report.inconclusive.isEmpty) :
+    Async (Option (String × Bool)))
+  let some (report, complete) := result
+    | app.metrics.countRejected
+      throw { status := 503, code := "busy", message := "Too many analyses are running. Try again."
+              headers := [("Retry-After", "5")] }
+  app.metrics.countAnalysis ((← IO.monoMsNow) - start) complete
+  unless store do return { status := 200, body := some (analysisBody none report) }
+  let some saved ← storage app (Store.save app.settings engineVersion report)
+    | throw { status := 503, code := "storage_full", message := "No more analyses can be saved now. \
+                Repeat the request without 'store', or try again later."
+              headers := [("Retry-After", "600")] }
+  return {
+    status := 201, body := some (analysisBody (some saved) report)
+    headers := [("Location", s!"/api/v1/analyses/{saved.id}")] }
+
+private def getAnalysis (app : App) (id : String) : Handler Response := do
+  let some saved ← storage app (Store.find id) | throw analysisNotFound
+  return { status := 200, body := some (analysisBody (some saved) saved.report) }
+
+private def getFindings (app : App) (id : String) : Handler Response := do
+  let some text ← storage app (Store.findings id) | throw analysisNotFound
+  return { status := 200, body := some s!"\{\"id\":{(Json.str id).render},\"findings\":{text}}" }
+
+private def deleteAnalysis (app : App) (id : String) : Handler Response := do
+  unless ← storage app (Store.delete id) do throw analysisNotFound
+  return { status := 204, body := none }
+
+private def metrics (app : App) : Handler Response := do
+  return {
+    status := 200, body := some (← app.metrics.render (← app.gate.load))
+    contentType := "text/plain; version=0.0.4" }
+
+/-- The endpoints. Those that need the request body get it only once the route is known. -/
+private inductive Endpoint
+  | plain (run : Handler Response)
+  | document (run : ByteArray → Handler Response)
+
+/-- A path with the methods it supports. `name` stands for the path in logs and metrics. -/
+private structure Route where
+  name : String
+  methods : List (String × Endpoint)
+
+/-- `store` from the query string. Other parameters are errors, so typing mistakes are noticed. -/
+private def storeParameter (query : String) : Except Failure Bool :=
+  match query with
+  | "" | "store=false" => .ok false
+  | "store=true" => .ok true
+  | _ => .error { status := 400, code := "invalid_parameter"
+                  message := "The only parameter is 'store', which is 'true' or 'false'." }
+
+private def route (app : App) (path query : String) : Option Route :=
+  match (path.splitOn "/").drop 1 with
+  | ["api", "v1", "health"] => some {
+      name := "/api/v1/health", methods := [("GET", .plain (health app))] }
+  | ["api", "v1", "version"] => some {
+      name := "/api/v1/version", methods := [("GET", .plain (pure (version app)))] }
+  | ["api", "v1", "policies", "validate"] => some {
+      name := "/api/v1/policies/validate"
+      methods := [("POST", .document fun body => pure (validate body))] }
+  | ["api", "v1", "analyses"] => some {
+      name := "/api/v1/analyses"
+      methods := [("POST", .document fun body => do
+        createAnalysis app (← storeParameter query) body)] }
+  | ["api", "v1", "analyses", id] =>
+    if !Store.isId id then none else some {
+      name := "/api/v1/analyses/{id}"
+      methods := [("GET", .plain (getAnalysis app id)), ("DELETE", .plain (deleteAnalysis app id))] }
+  | ["api", "v1", "analyses", id, "findings"] =>
+    if !Store.isId id then none else some {
+      name := "/api/v1/analyses/{id}/findings", methods := [("GET", .plain (getFindings app id))] }
+  | ["metrics"] => some { name := "/metrics", methods := [("GET", .plain (metrics app))] }
+  | _ => none
+
+/-- The media type without parameters, in lower case. -/
+private def mediaType (contentType : String) : String :=
+  ((contentType.splitOn ";").headD "").trimAscii.toString.toLower
+
+/--
+Answers one request. `readBody` is only called for endpoints that take a document, after the method
+and the content type have been checked. Requiring the JSON media type also means that browsers never
+send such a request across origins without asking first.
+-/
+def handle (app : App) (requestId method target : String) (contentType : Option String)
+    (readBody : Handler ByteArray) : Async (String × Response) := do
+  let (path, query) := match target.splitOn "?" with
+    | [path] => (path, "")
+    | path :: rest => (path, "?".intercalate rest)
+    | [] => ("", "")
+  let some r := route app path query | return ("unknown", failure requestId notFound)
+  let run : Handler Response := do
+    -- The HTTP library leaves out the body of responses to HEAD.
+    let some endpoint := r.methods.lookup (if method == "HEAD" then "GET" else method)
+      | throw { status := 405, code := "method_not_allowed"
+                message := "This address does not support the method."
+                headers := [("Allow", ", ".intercalate (r.methods.map (·.1)))] }
+    match endpoint with
+    | .plain run => run
+    | .document run =>
+      unless contentType.any (mediaType · == "application/json") do
+        throw { status := 415, code := "unsupported_media_type"
+                message := "Send the document as application/json." }
+      run (← readBody)
+  try
+    match ← run.run with
+    | .ok response => return (r.name, response)
+    | .error f => return (r.name, failure requestId f)
+  catch e =>
+    Log.error "request_failed" #[("requestId", requestId), ("reason", toString e)]
+    return (r.name, failure requestId {
+      status := 500, code := "internal_error", message := "The request could not be processed." })
+
+end Api
+
+end Server

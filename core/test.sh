@@ -1,0 +1,15 @@
+#!/bin/sh
+# Builds the engine, checks all proofs and the axiom audit, and runs the test suites in parallel.
+set -eu
+cd "$(dirname "$0")"
+lake build ConfigGuard configguard tests Tests
+status=0
+pids=
+for suites in "addresses prefixes json rejected accepted evaluation golden" limits \
+    properties-1 properties-2 properties-3 properties-4; do
+    # shellcheck disable=SC2086 # Several suites in one process.
+    ./.lake/build/bin/tests $suites &
+    pids="$pids $!"
+done
+for pid in $pids; do wait "$pid" || status=1; done
+exit "$status"

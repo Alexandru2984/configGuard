@@ -4,11 +4,31 @@
   "description": "Internet-facing web servers, an application tier and a database tier.",
   "defaultAction": "deny",
   "zones": [
-    { "name": "internet", "trust": "untrusted", "addresses": ["0.0.0.0/0"] },
-    { "name": "web", "trust": "restricted", "addresses": ["10.0.1.0/24"] },
-    { "name": "app", "trust": "restricted", "addresses": ["10.0.2.0/24"] },
-    { "name": "db", "trust": "trusted", "addresses": ["10.0.3.0/24"] },
-    { "name": "admin", "trust": "trusted", "addresses": ["10.0.9.0/28"] }
+    {
+      "name": "internet",
+      "trust": "untrusted",
+      "addresses": ["0.0.0.0/0"]
+    },
+    {
+      "name": "web",
+      "trust": "restricted",
+      "addresses": ["10.0.1.0/24"]
+    },
+    {
+      "name": "app",
+      "trust": "restricted",
+      "addresses": ["10.0.2.0/24"]
+    },
+    {
+      "name": "db",
+      "trust": "trusted",
+      "addresses": ["10.0.3.0/24"]
+    },
+    {
+      "name": "admin",
+      "trust": "trusted",
+      "addresses": ["10.0.9.0/28"]
+    }
   ],
   "rules": [
     {

@@ -236,6 +236,10 @@ describe.concurrent("under attack", () => {
     expect(answers[0]).not.toMatch(/ 200 /);
     expect(answers[1]).toMatch(/ 408 /);
     expect(Date.now() - start).toBeLessThan(15_000);
+    // Interrupted requests are the client's fault and must not look like failures of the server.
+    const metrics = await (await fetch(new URL("/metrics", base))).text();
+    expect(metrics).toContain('route="/api/v1/analyses",status="400"');
+    expect(metrics).not.toContain('status="500"');
   });
 
   it("limits running analyses and keeps answering other requests", async ({ expect }) => {

@@ -20,7 +20,12 @@ private def readBody (body : Body.Stream) : Server.Handler ByteArray := do
     if n > ConfigGuard.Limits.bytes then throw tooLarge
   let mut data := ByteArray.empty
   repeat
-    let some chunk ← (body.recv : Async _) | break
+    let received ← (do try return some (← body.recv) catch _ => return none : Async _)
+    -- The client is gone or was too slow. Hardly anyone sees this response, but it is counted.
+    let some next := received
+      | throw { status := 400, code := "incomplete_document"
+                message := "The document was not received completely." }
+    let some chunk := next | break
     data := data ++ chunk.data
     if data.size > ConfigGuard.Limits.bytes then throw tooLarge
   return data
@@ -57,7 +62,7 @@ instance : Std.Http.Server.Handler App where
         ("status", response.status), ("milliseconds", (← IO.monoMsNow) - start),
         ("responseBytes", responseBytes)]
     respond requestId response
-  onFailure _ error := Log.error "connection_failed" #[("reason", toString error)]
+  onFailure _ error := Log.info "connection_failed" #[("reason", toString error)]
 
 /-- Limits that match what the API needs; the reverse proxy keeps its connections open. -/
 def httpConfig : Std.Http.Config where

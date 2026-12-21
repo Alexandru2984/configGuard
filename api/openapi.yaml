@@ -41,6 +41,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Validation" }
+        "408": { description: The document did not arrive in time. The response has no content. }
         "413": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
   /analyses:
@@ -68,6 +69,7 @@ paths:
               schema: { $ref: "#/components/schemas/Analysis" }
         "400": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+        "408": { description: The document did not arrive in time. The response has no content. }
         "413": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
         "422": { $ref: "#/components/responses/Error" }

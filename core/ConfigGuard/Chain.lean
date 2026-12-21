@@ -250,12 +250,7 @@ private def first (rules : List Rule) (p : Packet) : Option Action :=
   (decidingRule rules p).map (·.action)
 
 private theorem evaluate_eq_first (default : Action) (rules : List Rule) (p : Packet) :
-    evaluate default rules p = (first rules p).getD default := by
-  induction rules with
-  | nil => rfl
-  | cons r rules ih =>
-    simp only [evaluate, first, decidingRule, List.find?_cons] at ih ⊢
-    split <;> simp_all
+    evaluate default rules p = (first rules p).getD default := evaluate_eq_decidingRule
 
 private theorem first_append (a b : List Rule) (p : Packet) :
     first (a ++ b) p = (first a p).or (first b p) := by

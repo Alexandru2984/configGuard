@@ -1,3 +1,4 @@
+import Tests.Comparison
 import Tests.Decoding
 import Tests.Golden
 import Tests.Iptables
@@ -19,7 +20,11 @@ def main (args : List String) : IO UInt32 := do
     ("golden", golden fixtures update), ("limits", limits),
     ("import-samples", importSamples fixtures update), ("import-rejected", importRejected),
     ("import-rules", importRules), ("import-random-1", randomRulesets 1 400),
-    ("import-random-2", randomRulesets 2 400), ("conditional", conditionalPolicies 1 600),
+    ("import-random-2", randomRulesets 2 400), ("compare-random-1", randomComparisons 1 500),
+    ("compare-random-2", randomComparisons 2 500), ("compare-imports-1", importComparisons 1 300),
+    ("compare-imports-2", importComparisons 2 300), ("compare-limits", comparisonLimits),
+    ("compare-samples", goldenComparisons fixtures update),
+    ("conditional", conditionalPolicies 1 600),
     ("properties-1", randomPolicies 1 1500), ("properties-2", randomPolicies 2 1500),
     ("properties-3", randomPolicies 3 1500), ("properties-4", randomPolicies 4 1500)]
   for name in wanted do

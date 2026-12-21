@@ -1,4 +1,5 @@
 import ConfigGuard.Analyze
+import ConfigGuard.Compare
 import ConfigGuard.Decode
 import ConfigGuard.Iptables
 
@@ -103,6 +104,31 @@ def report (r : Report) : Json := .obj #[
   ("queries", .ofList query r.queries),
   ("rules", .ofList rule r.rules),
   ("work", .obj #[("used", r.work), ("limit", workLimit)])]
+
+/-- What two versions of a policy do differently. -/
+def comparison (before after : Policy) (c : Comparison) : Json :=
+  let version (p : Policy) : Json := .obj #[
+    ("name", p.name),
+    ("description", p.description),
+    ("partial", p.isPartial),
+    ("rules", p.rules.length)]
+  let decision (action : Action) (r : Option Rule) : Json := .obj #[
+    ("action", action.name),
+    ("decidedBy", optional (.str ·.id) r),
+    ("description", ((r.map (·.description)).getD "" : String))]
+  let change (d : Change) : Json := .obj #[
+    ("packet", packet d.packet),
+    ("certain", d.certain before after),
+    ("before", decision d.effect.opposite d.before),
+    ("after", decision d.effect d.after)]
+  .obj #[
+    ("engineVersion", engineVersion),
+    ("schemaVersion", schemaVersion),
+    ("before", version before),
+    ("after", version after),
+    ("complete", c.complete),
+    ("changes", .ofList change c.changes),
+    ("work", .obj #[("used", workLimit - c.fuel), ("limit", workLimit)])]
 
 def issue (i : Issue) : Json := .obj #[
   ("kind", match i.kind with

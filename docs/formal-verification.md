@@ -25,6 +25,10 @@ range.
 | A rule reported as used decides at least one packet | `covered_no` | `Prune.lean` |
 | Whatever a chain with calls, returns and unknown conditions does with a packet, the rule list made from it can do as well | `Chain.toRules_sound` | `Chain.lean` |
 | Without conditional rules, the list and the chain agree on every packet | `Chain.toRules_exact` | `Chain.lean` |
+| A listed change between two versions is real: under some conditions, the two rules decide its packet with different actions | `comparePolicies_sound` | `Compare.lean` |
+| A complete comparison lists every pair of rules that decide some packet differently under some conditions | `comparePolicies_complete` | `Compare.lean` |
+| If a complete comparison lists nothing, the versions decide every packet alike | `comparePolicies_same` | `Compare.lean` |
+| A change marked as certain happens under all conditions | `Change.certain_sound` | `Compare.lean` |
 | Removing all unused and redundant rules together changes no decision | `prune_equivalent` | `Prune.lean` |
 
 `findPacket` answers invariants, queries and the zone checks. Its two theorems are what makes
@@ -61,6 +65,10 @@ library, not Mathlib.
   a result, and which rules are listed.
 - **JSON output, the web service, storage and the user interface.**
 - **Performance.** The work limit bounds the number of steps, not the time.
+
+- **Comparing imported iptables rules.** The comparison of the two rule lists is proved. That the
+  conditions of both are identified correctly is tested: random pairs of rule sets are compared packet
+  by packet with the same interpreter.
 
 The proved functions are tested as well. Random policies are compared with an independent exhaustive
 evaluation: within a cell bounded by the interval ends of all conditions every packet behaves the

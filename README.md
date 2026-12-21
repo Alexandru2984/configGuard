@@ -40,6 +40,16 @@ IPv6, connection state and NAT are not supported. Read
 [formal verification](docs/formal-verification.md) and [limitations](docs/limitations.md) before
 relying on a report.
 
+## Compare two versions
+
+```console
+$ configguard compare before.json after.json
+```
+
+lists the traffic that a change newly allows or blocks, with one packet for every pair of rules that is
+involved. If it lists nothing, both versions decide every packet alike. That is proved, so the command
+can check a cleanup of rules in CI. [Details](docs/policy-semantics.md#comparing-versions).
+
 ## iptables
 
 The output of `iptables-save` can be analyzed directly: called chains are followed, and the result

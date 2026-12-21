@@ -4,13 +4,16 @@ import ConfigGuard
 Command line interface.
 
 `analyze` exits with 0 when no invariant is violated and the analysis is complete, with 1 otherwise,
-and with 2 when the document is rejected or cannot be read. `import-iptables` prints a policy.
+and with 2 when the document is rejected or cannot be read. `compare` exits with 0 when the versions
+decide every packet alike, with 1 when they differ or the comparison is incomplete, and with 2 when a
+document is rejected. `import-iptables` prints a policy.
 -/
 
 open ConfigGuard
 
 private def usage : IO UInt32 := do
   IO.eprintln "usage: configguard analyze FILE\n       \
+    configguard compare BEFORE AFTER\n       \
     configguard import-iptables FILE [--chain NAME] [--in INTERFACE] [--out INTERFACE]\n       \
     configguard version"
   return 2
@@ -44,6 +47,18 @@ private def analyzeFile (path : String) : IO UInt32 := withFile path fun input =
     let violated := report.findings.any (·.kind == .violation)
     return if violated || !report.inconclusive.isEmpty then 1 else 0
 
+private def compareFiles (beforePath afterPath : String) : IO UInt32 :=
+  withFile beforePath fun first => withFile afterPath fun second => do
+    let read (name : String) (input : ByteArray) : Except (Array Issue) Policy :=
+      (readPolicy input).mapError (·.map fun i => { i with path := s!"/{name}{i.path}" })
+    match read "before" first, read "after" second with
+    | .ok before, .ok after =>
+      let c := comparePolicies workLimit before after
+      IO.println (Render.comparison before after c).render
+      return if c.changes.isEmpty && c.complete then 0 else 1
+    | .error issues, .ok _ | .ok _, .error issues => rejected issues
+    | .error issues, .error more => rejected (issues ++ more)
+
 private def importFile (path : String) (selection : Iptables.Selection) : IO UInt32 :=
   withFile path fun input => do
     let some text := String.fromUTF8? input
@@ -64,6 +79,7 @@ private def selection (s : Iptables.Selection) : List String → Option Iptables
 
 def main : List String → IO UInt32
   | ["analyze", path] => analyzeFile path
+  | ["compare", before, after] => compareFiles before after
   | "import-iptables" :: path :: options =>
     match selection {} options with
     | some s => importFile path s

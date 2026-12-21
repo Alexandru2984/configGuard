@@ -133,6 +133,18 @@ def accepted : TestM Unit := do
     | _ => none
   equal "conditional" (conditional "true") (some true)
   equal "not conditional" (conditional "false") (some false)
+  let versions (text : String) : List (String × String) :=
+    match readVersions text.toUTF8 with
+    | .ok (a, b) => [(a.name, b.name)]
+    | .error issues => issues.toList.map fun i => (i.code, i.path)
+  let named (name : String) : String := document [("name", s!"\"{name}\"")]
+  equal "versions" (versions s!"\{\"after\": {named "b"}, \"before\": {named "a"}}") [("a", "b")]
+  equal "problems in versions"
+    (versions s!"\{\"before\": {document [("rules", "1")]}, \"after\": {document [("name", "1")]}}")
+    [("wrong_type", "/before/rules"), ("wrong_type", "/after/name")]
+  equal "missing version" (versions s!"\{\"before\": {named "a"}}") [("missing_field", "")]
+  equal "large versions" (versions ("".pushn ' ' (Limits.comparisonBytes + 1)))
+    [("document_too_large", "")]
   let advice (partially : String) : List Bool :=
     let rules := many 2 fun i => rule [("id", s!"\"r{i}\"")]
     match readPolicy (document [("partial", partially), ("rules", rules)]).toUTF8 with

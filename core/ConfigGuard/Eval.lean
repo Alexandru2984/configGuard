@@ -39,6 +39,15 @@ theorem evaluate_cons_of_not_matches {r : Rule} (h : ¬ r.matcher.Matches p) :
     simpa using fun ht => h (Matcher.test_iff.mp ht)
   simp [evaluate, this]
 
+/-- The two evaluators agree. -/
+theorem evaluate_eq_decidingRule :
+    evaluate default rules p = ((decidingRule rules p).map (·.action)).getD default := by
+  induction rules with
+  | nil => rfl
+  | cons r rules ih =>
+    simp only [evaluate, decidingRule, List.find?_cons] at ih ⊢
+    split <;> simp_all
+
 /-- Default-action fallback. -/
 theorem evaluate_of_no_match (h : ∀ r ∈ rules, ¬ r.matcher.Matches p) :
     evaluate default rules p = default := by

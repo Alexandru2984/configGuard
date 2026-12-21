@@ -18,6 +18,8 @@ namespace ConfigGuard
 namespace Limits
 /-- Largest accepted document in bytes. -/
 def bytes : Nat := 262144
+/-- Largest accepted request with two versions of a policy. -/
+def comparisonBytes : Nat := 2 * bytes
 def rules : Nat := 1000
 def zones : Nat := 64
 def invariants : Nat := 64
@@ -416,6 +418,20 @@ private def policy (j : Json) : Decoder (Option Policy) := do
   return some {
     name, description, defaultAction, zones, rules := ordered, invariants, queries, isPartial }
 
+/-- An object with two versions of a policy. -/
+private def versions (j : Json) : Decoder (Option (Policy × Policy)) := do
+  let fields := ["before", "after"]
+  let some j ← object "" fields fields j | return none
+  let read (key : String) : Decoder (Option Policy) := do
+    let (p?, issues) := (policy ((j.field? key).getD .null)).run #[]
+    for i in issues do report i.kind s!"/{key}{i.path}" i.code i.message
+    return p?
+  let before? ← read "before"
+  let after? ← read "after"
+  let some before := before? | return none
+  let some after := after? | return none
+  return some (before, after)
+
 /-- An object in which every value is a string. -/
 private def strings (allowed required : List String) (j : Json) :
     Decoder (Option (List (String × String))) := do
@@ -428,17 +444,20 @@ private def strings (allowed required : List String) (j : Json) :
 
 end Decode
 
-/-- Decodes a parsed document, or explains why it has no meaning as a policy. -/
-def decodePolicy (j : Json) : Except (Array Issue) Policy :=
-  match (Decode.policy j).run #[] with
-  | (some p, #[]) => .ok p
+private def decoded {α : Type} (d : Decode.Decoder (Option α)) : Except (Array Issue) α :=
+  match d.run #[] with
+  | (some a, #[]) => .ok a
   | (_, issues) => .error issues
 
+/-- Decodes a parsed document, or explains why it has no meaning as a policy. -/
+def decodePolicy (j : Json) : Except (Array Issue) Policy := decoded (Decode.policy j)
+
 /-- Reads JSON text. -/
-private def readJson (input : ByteArray) : Except (Array Issue) Json :=
-  if input.size > Limits.bytes then
+private def readJson (input : ByteArray) (limit : Nat := Limits.bytes) :
+    Except (Array Issue) Json :=
+  if input.size > limit then
     .error #[{ kind := .syntax, code := "document_too_large",
-               message := s!"Documents have at most {Limits.bytes} bytes." }]
+               message := s!"Documents have at most {limit} bytes." }]
   else
     match Json.parse input with
     | .error e =>
@@ -450,11 +469,13 @@ private def readJson (input : ByteArray) : Except (Array Issue) Json :=
 def readPolicy (input : ByteArray) : Except (Array Issue) Policy :=
   readJson input >>= decodePolicy
 
+/-- Reads an object with the policies `before` and `after`. -/
+def readVersions (input : ByteArray) : Except (Array Issue) (Policy × Policy) := do
+  decoded (Decode.versions (← readJson input Limits.comparisonBytes))
+
 /-- Reads an object of strings with the given fields. -/
 def readStrings (allowed required : List String) (input : ByteArray) :
     Except (Array Issue) (List (String × String)) := do
-  match (Decode.strings allowed required (← readJson input)).run #[] with
-  | (some fields, #[]) => return fields
-  | (_, issues) => throw issues
+  decoded (Decode.strings allowed required (← readJson input))
 
 end ConfigGuard

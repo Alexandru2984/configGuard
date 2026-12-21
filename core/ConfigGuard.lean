@@ -6,6 +6,7 @@ import ConfigGuard.Eval
 import ConfigGuard.Chain
 import ConfigGuard.Search
 import ConfigGuard.Prune
+import ConfigGuard.Compare
 import ConfigGuard.Json
 import ConfigGuard.Policy
 import ConfigGuard.Decode

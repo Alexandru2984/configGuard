@@ -26,7 +26,7 @@ private def intervalIn (values : List Nat) : Gen Interval := do
   let b ← choose values
   return ⟨min a b, max a b⟩
 
-private def randomMatcher : Gen Matcher := do
+def randomMatcher : Gen Matcher := do
   let addresses := [0, 1, 2, 3, 4294967294, 4294967295]
   let ports := [0, 1, 2, 65535]
   let ported := (← pick 3) != 0
@@ -38,14 +38,14 @@ private def randomMatcher : Gen Matcher := do
     destination := ← someOf 2 (intervalIn addresses)
     sourcePorts := ← portList, destinationPorts := ← portList }
 
-private def randomRule (i : Nat) : Gen Rule :=
+def randomRule (i : Nat) : Gen Rule :=
   return { id := s!"r{i}", action := ← choose [.allow, .deny], matcher := ← randomMatcher }
 
 private def randomPolicy : Gen (Action × List Rule × Matcher) := do
   let n := (← pick 6) + 1
   return (← choose [.allow, .deny], ← (List.range n).mapM randomRule, ← randomMatcher)
 
-private def distinct (xs : List Nat) : List Nat := xs.foldl (fun acc x => if x ∈ acc then acc else x :: acc) []
+def distinct {α : Type} [BEq α] (xs : List α) : List α := xs.foldl (fun acc x => if acc.contains x then acc else x :: acc) []
 
 /-- One packet for every cell of the given conditions. -/
 def cells (ms : List Matcher) : List Packet :=

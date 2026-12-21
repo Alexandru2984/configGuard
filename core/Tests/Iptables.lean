@@ -191,14 +191,14 @@ def importRules : TestM Unit := do
 
 /-! ## Random rule sets -/
 
-private inductive Goal
+inductive Goal
   | accept | drop | back | log
   | jump (chain : Nat)
   | goto (chain : Nat)
 deriving Inhabited
 
 /-- One rule as the reference sees it, with its text. -/
-private structure Step where
+structure Step where
   test : Packet → Bool
   mark : Option Nat
   goal : Goal
@@ -206,12 +206,12 @@ private structure Step where
   text : String
 deriving Inhabited
 
-private abbrev Rules := Array (Array Step)
+abbrev Rules := Array (Array Step)
 
-private def chainNames : Array String := #["INPUT", "a", "b", "c"]
+def chainNames : Array String := #["INPUT", "a", "b", "c"]
 
 /-- Follows the rules for one packet. `marks` tells which unknown conditions hold. -/
-private def follow (rules : Rules) (marks : Nat → Bool) (p : Packet) : Nat → Nat → Option Action
+def follow (rules : Rules) (marks : Nat → Bool) (p : Packet) : Nat → Nat → Option Action
   | 0, _ => none
   | fuel + 1, chain => Id.run do
     for s in rules[chain]! do
@@ -225,7 +225,7 @@ private def follow (rules : Rules) (marks : Nat → Bool) (p : Packet) : Nat →
         | .goto c => return follow rules marks p fuel c
     return none
 
-private def randomStep (chain : Nat) : Gen Step := do
+def randomStep (chain : Nat) : Gen Step := do
   let any := Matcher.everything
   let mut texts : List String := []
   let mut tests : List (Packet → Bool) := []
@@ -286,6 +286,12 @@ private def randomStep (chain : Nat) : Gen Step := do
   return { test := fun p => tests'.all (· p), mark, goal, matcher := m
            text := s!"-A {chainNames[chain]!} {" ".intercalate (texts ++ [target])}" }
 
+/-- The rules as `iptables-save` prints them. -/
+def rulesetText (accept : Bool) (rules : Rules) : String :=
+  "\n".intercalate
+    ([s!"*filter", s!":INPUT {if accept then "ACCEPT" else "DROP"} [0:0]", ":a - [0:0]", ":b - [0:0]",
+      ":c - [0:0]"] ++ (rules.flatMap (·.map (·.text))).toList ++ ["COMMIT"])
+
 def randomRulesets (seed count : Nat) : TestM Unit := do
   let mut gen := mkStdGen seed
   let mut exact := 0
@@ -298,9 +304,7 @@ def randomRulesets (seed count : Nat) : TestM Unit := do
     let ((accept, rules), next) := make.run gen
     gen := next
     let default : Action := if accept then .allow else .deny
-    let text := "\n".intercalate
-      ([s!"*filter", s!":INPUT {if accept then "ACCEPT" else "DROP"} [0:0]", ":a - [0:0]", ":b - [0:0]",
-        ":c - [0:0]"] ++ (rules.flatMap (·.map (·.text))).toList ++ ["COMMIT"])
+    let text := rulesetText accept rules
     let name := s!"rule set {seed}/{i}"
     match Iptables.read text { input := some "eth0" } with
     | .error issues => check name false s!"{repr issues.toList}\n{text}"

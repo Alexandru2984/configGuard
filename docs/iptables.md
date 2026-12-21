@@ -10,6 +10,13 @@ configguard import-iptables rules.txt --chain INPUT --in eth0 > policy.json
 configguard analyze policy.json
 ```
 
+To see what a change does before applying it, import the old and the new rules with the same options and
+[compare](policy-semantics.md#comparing-versions) the policies:
+
+```sh
+configguard compare policy-before.json policy-after.json
+```
+
 The importer never runs `iptables` and never looks at the machine it runs on. It reads text.
 
 ## What is analyzed

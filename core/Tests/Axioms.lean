@@ -19,7 +19,9 @@ private def advertised : List Name := [
   ``ConfigGuard.findPacket_found, ``ConfigGuard.findPacket_absent, ``ConfigGuard.covered_yes,
   ``ConfigGuard.covered_no, ``ConfigGuard.prune_equivalent, ``ConfigGuard.orderByPriority_perm,
   ``ConfigGuard.orderByPriority_sorted, ``ConfigGuard.favoring_complete,
-  ``ConfigGuard.Chain.toRules_sound, ``ConfigGuard.Chain.toRules_exact]
+  ``ConfigGuard.Chain.toRules_sound, ``ConfigGuard.Chain.toRules_exact,
+  ``ConfigGuard.comparePolicies_sound, ``ConfigGuard.comparePolicies_complete,
+  ``ConfigGuard.comparePolicies_same, ``ConfigGuard.Change.certain_sound]
 
 run_cmd do
   let env ← getEnv

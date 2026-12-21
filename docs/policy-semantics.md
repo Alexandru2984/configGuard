@@ -165,8 +165,31 @@ checked from the end of the list to the start, each against the rules that are s
 reported as unused or redundant can therefore be removed **together** without changing any decision.
 When two rules make each other redundant, only the later one is reported.
 
+## Comparing versions
+
+A comparison takes two policies, `before` and `after`, and lists the packets that they decide
+differently. There is one entry for every pair of deciding rules, one from each version, where the
+default action counts as a rule. Each entry has one packet as an example. Newly allowed packets come
+first.
+
+- Only decisions count. Rules that were renamed, moved, split or merged without an effect on any
+  packet are not listed, and invariants, queries, zones and descriptions are not compared.
+- If the list is empty and `complete` is `true`, the versions decide every packet alike.
+- Conditional rules are compared under the same possibilities: conditions with the same `condition`
+  text hold for the same packets in both versions. Without a text, the `id` of the rule identifies its
+  condition. An unchanged conditional rule is therefore not a change.
+- An entry is `certain` if no conditional rule stands before the deciding rules for its packet. If it
+  is not, the change happens only when certain conditions hold.
+
+For rate limits and other conditions that remember earlier packets, "the same text means the same" is
+an approximation: a limit also depends on how many packets reach it, and that can change with other
+rules.
+
 ## Incomplete analyses
 
 Work is limited (see [limitations](limitations.md)). A check that reaches the limit has no answer: it
 is listed in `inconclusive`, `complete` is `false`, and the affected invariant, query or rule has the
 status `inconclusive`. An incomplete report never claims that something holds because time ran out.
+
+A comparison that reaches the limit has `complete: false`. The changes it lists are real, but there may
+be others.

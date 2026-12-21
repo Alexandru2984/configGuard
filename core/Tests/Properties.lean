@@ -1,0 +1,102 @@
+import Tests.Harness
+
+/-!
+Random policies, compared with exhaustive evaluation.
+
+Inside a cell bounded by the interval ends of all conditions, every packet behaves the same. The
+lower corner of each cell therefore represents all of its packets, and trying every corner is a
+complete check that shares no code with the symbolic search.
+-/
+
+namespace Tests
+open ConfigGuard
+
+abbrev Gen := StateM StdGen
+
+private def pick (n : Nat) : Gen Nat := modifyGet fun g => randNat g 0 (n - 1)
+
+private def choose {α : Type} [Inhabited α] (xs : List α) : Gen α :=
+  return xs.getD (← pick xs.length) default
+
+private def someOf {α : Type} (most : Nat) (g : Gen α) : Gen (List α) := do
+  (List.range ((← pick most) + 1)).mapM fun _ => g
+
+private def intervalIn (values : List Nat) : Gen Interval := do
+  let a ← choose values
+  let b ← choose values
+  return ⟨min a b, max a b⟩
+
+private def randomMatcher : Gen Matcher := do
+  let addresses := [0, 1, 2, 3, 4294967294, 4294967295]
+  let ports := [0, 1, 2, 65535]
+  let ported := (← pick 3) != 0
+  let protocols ← if ported then someOf 2 (choose [⟨6, 6⟩, ⟨17, 17⟩])
+    else someOf 2 (choose [⟨0, 255⟩, ⟨1, 1⟩, ⟨6, 6⟩])
+  let portList := if ported then someOf 2 (intervalIn ports) else pure [⟨0, 65535⟩]
+  return {
+    protocols, source := ← someOf 2 (intervalIn addresses)
+    destination := ← someOf 2 (intervalIn addresses)
+    sourcePorts := ← portList, destinationPorts := ← portList }
+
+private def randomRule (i : Nat) : Gen Rule :=
+  return { id := s!"r{i}", action := ← choose [.allow, .deny], matcher := ← randomMatcher }
+
+private def randomPolicy : Gen (Action × List Rule × Matcher) := do
+  let n := (← pick 6) + 1
+  return (← choose [.allow, .deny], ← (List.range n).mapM randomRule, ← randomMatcher)
+
+private def distinct (xs : List Nat) : List Nat := xs.foldl (fun acc x => if x ∈ acc then acc else x :: acc) []
+
+/-- One packet for every cell of the given conditions. -/
+def cells (ms : List Matcher) : List Packet :=
+  let starts (limit : Nat) (field : Matcher → List Interval) : List Nat :=
+    distinct (0 :: ((ms.flatMap field).flatMap fun i => [i.lo, i.hi + 1]).filter (· ≤ limit))
+  let protocols := distinct (starts maxProtocol (·.protocols) ++ [6, 7, 17, 18])
+  let sources := starts maxAddress (·.source)
+  let destinations := starts maxAddress (·.destination)
+  let sourcePorts := starts maxPort (·.sourcePorts)
+  let destinationPorts := starts maxPort (·.destinationPorts)
+  protocols.flatMap fun protocol =>
+    let ported := protocol = 6 ∨ protocol = 17
+    sources.flatMap fun source => destinations.flatMap fun destination =>
+      (if ported then sourcePorts else [0]).flatMap fun sourcePort =>
+        (if ported then destinationPorts else [0]).map fun destinationPort =>
+          { protocol, source, destination, sourcePort, destinationPort }
+
+def randomPolicies (seed count : Nat) : TestM Unit := do
+  let mut gen := mkStdGen seed
+  let mut answers : List (String × Nat) := []
+  for i in [0:count] do
+    let ((dflt, rules, q), next) := randomPolicy.run gen
+    gen := next
+    let name := s!"policy {seed}/{i}"
+    let all := cells (q :: rules.map (·.matcher))
+    let fuel := 1000000
+    let decide' := fun rs p => evaluate dflt rs p
+    -- Reachability in both directions.
+    for target in [Action.allow, .deny] do
+      let expected := all.any fun p => q.test p && decide' rules p == target
+      match (findPacket dflt target rules q fuel).2 with
+      | .found p =>
+        check s!"{name} found" (expected && q.test p && decide' rules p == target)
+        answers := ("found", 1) :: answers
+      | .absent =>
+        check s!"{name} absent" (!expected)
+        answers := ("absent", 1) :: answers
+      | .exhausted => check s!"{name} finishes" false
+    -- Coverage of the query by the rules.
+    let uncovered := all.any fun p => q.test p && !rules.any (·.matcher.test p)
+    equal s!"{name} coverage" (covered fuel rules q).2 (if uncovered then .no else .yes)
+    -- Pruning keeps every decision and leaves nothing that could still be removed.
+    let kept := (prune dflt fuel rules).2.kept
+    check s!"{name} pruned policy is equivalent" (all.all fun p => decide' rules p == decide' kept p)
+    for r in kept do
+      let without := kept.filter (·.id != r.id)
+      check s!"{name} {r.id} is needed" (all.any fun p => decide' kept p != decide' without p)
+    answers := (if kept.length < rules.length then ("pruned", 1) else ("minimal", 1)) :: answers
+  -- Guards against a generator that only produces trivial cases.
+  for kind in ["found", "absent", "pruned", "minimal"] do
+    let n := (answers.filter (·.1 == kind)).length
+    check s!"seed {seed} produces '{kind}' cases" (n * 20 ≥ count) s!"only {n} of {count}"
+
+end Tests

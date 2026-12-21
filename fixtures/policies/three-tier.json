@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "name": "Three-tier web application",
+  "description": "Internet-facing web servers, an application tier and a database tier.",
+  "defaultAction": "deny",
+  "zones": [
+    { "name": "internet", "trust": "untrusted", "addresses": ["0.0.0.0/0"] },
+    { "name": "web", "trust": "restricted", "addresses": ["10.0.1.0/24"] },
+    { "name": "app", "trust": "restricted", "addresses": ["10.0.2.0/24"] },
+    { "name": "db", "trust": "trusted", "addresses": ["10.0.3.0/24"] },
+    { "name": "admin", "trust": "trusted", "addresses": ["10.0.9.0/28"] }
+  ],
+  "rules": [
+    {
+      "id": "allow-https",
+      "description": "Public HTTPS",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "any",
+      "destination": "zone:web",
+      "destinationPorts": [443]
+    },
+    {
+      "id": "allow-web-to-app",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:web",
+      "destination": "zone:app",
+      "destinationPorts": [8080]
+    },
+    {
+      "id": "allow-app-to-db",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:app",
+      "destination": "zone:db",
+      "destinationPorts": [5432]
+    },
+    {
+      "id": "allow-admin-ssh",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:admin",
+      "destination": ["zone:web", "zone:app", "zone:db"],
+      "destinationPorts": [22]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "web-cannot-reach-db",
+      "description": "The web tier never talks to the database directly.",
+      "protocol": "any",
+      "source": "zone:web",
+      "destination": "zone:db",
+      "expect": "deny",
+      "severity": "critical"
+    },
+    {
+      "id": "https-stays-available",
+      "protocol": "tcp",
+      "source": "any",
+      "destination": "zone:web",
+      "destinationPorts": [443],
+      "expect": "allow"
+    }
+  ],
+  "queries": [
+    {
+      "id": "who-can-ssh",
+      "description": "Is SSH to the application tier possible?",
+      "protocol": "tcp",
+      "source": "any",
+      "destination": "zone:app",
+      "destinationPorts": [22]
+    }
+  ]
+}

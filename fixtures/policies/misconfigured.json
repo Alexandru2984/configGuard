@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "name": "Misconfigured edge firewall",
+  "description": "Shows every kind of finding.",
+  "defaultAction": "deny",
+  "zones": [
+    { "name": "internet", "trust": "untrusted", "addresses": ["0.0.0.0/0"] },
+    { "name": "dmz", "trust": "restricted", "addresses": ["10.1.0.0/24"] },
+    { "name": "internal", "trust": "trusted", "addresses": ["10.2.0.0/16"] }
+  ],
+  "rules": [
+    { "id": "allow-dmz-tcp", "action": "allow", "protocol": "tcp", "source": "any", "destination": "zone:dmz" },
+    { "id": "block-dmz-ssh", "description": "Intended to keep SSH closed", "action": "deny", "protocol": "tcp", "source": "any", "destination": "zone:dmz", "destinationPorts": [22] },
+    { "id": "allow-vpn", "action": "allow", "protocol": "udp", "source": "any", "destination": "10.2.0.5", "destinationPorts": [51820] },
+    { "id": "allow-vpn-again", "action": "allow", "protocol": "udp", "source": "0.0.0.0/0", "destination": "10.2.0.5/32", "destinationPorts": ["51820-51820"] },
+    { "id": "deny-vpn", "action": "deny", "protocol": "udp", "source": "any", "destination": "10.2.0.5", "destinationPorts": [51820] },
+    { "id": "allow-dmz-web", "action": "allow", "protocol": "tcp", "source": "any", "destination": "10.1.0.10", "destinationPorts": [80, 443] },
+    { "id": "allow-dmz-to-db", "action": "allow", "protocol": "tcp", "source": "zone:dmz", "destination": "10.2.8.0/24", "destinationPorts": [5432] },
+    { "id": "deny-all", "action": "deny", "protocol": "any", "source": "any", "destination": "any" }
+  ],
+  "invariants": [
+    { "id": "no-public-ssh", "protocol": "tcp", "source": "any", "destination": "zone:dmz", "destinationPorts": [22], "expect": "deny", "severity": "critical" },
+    { "id": "internal-isolated", "protocol": "any", "source": "zone:dmz", "destination": "zone:internal", "expect": "deny" }
+  ]
+}

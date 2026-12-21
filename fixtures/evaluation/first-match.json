@@ -1,0 +1,30 @@
+{
+  "description": "Rule order decides; later rules never override earlier ones.",
+  "policy": {
+    "schemaVersion": 1,
+    "name": "First match",
+    "defaultAction": "deny",
+    "rules": [
+      { "id": "deny-host", "action": "deny", "protocol": "any", "source": "10.0.0.5", "destination": "any" },
+      { "id": "allow-net", "action": "allow", "protocol": "tcp", "source": "10.0.0.0/24", "destination": "192.168.0.0/16", "destinationPorts": ["80-90", 443] },
+      { "id": "deny-net", "action": "deny", "protocol": "tcp", "source": "10.0.0.0/24", "destination": "192.168.0.0/16", "destinationPorts": 443 },
+      { "id": "allow-ping", "action": "allow", "protocol": "icmp", "source": "any", "destination": "192.168.0.1" },
+      { "id": "allow-dns-reply", "action": "allow", "protocol": "udp", "source": "any", "destination": "10.0.0.0/24", "sourcePorts": 53 }
+    ]
+  },
+  "cases": [
+    { "name": "earlier deny wins", "protocol": 6, "source": "10.0.0.5", "sourcePort": 1000, "destination": "192.168.0.1", "destinationPort": 443, "action": "deny", "rule": "deny-host" },
+    { "name": "earlier allow wins", "protocol": 6, "source": "10.0.0.6", "sourcePort": 1000, "destination": "192.168.0.1", "destinationPort": 443, "action": "allow", "rule": "allow-net" },
+    { "name": "first address of the prefix", "protocol": 6, "source": "10.0.0.0", "sourcePort": 1, "destination": "192.168.0.0", "destinationPort": 80, "action": "allow", "rule": "allow-net" },
+    { "name": "last address of the prefix", "protocol": 6, "source": "10.0.0.255", "sourcePort": 65535, "destination": "192.168.255.255", "destinationPort": 90, "action": "allow", "rule": "allow-net" },
+    { "name": "just above the prefix", "protocol": 6, "source": "10.0.1.0", "sourcePort": 1, "destination": "192.168.0.0", "destinationPort": 80, "action": "deny", "rule": null },
+    { "name": "just below the prefix", "protocol": 6, "source": "9.255.255.255", "sourcePort": 1, "destination": "192.168.0.0", "destinationPort": 80, "action": "deny", "rule": null },
+    { "name": "just below the port range", "protocol": 6, "source": "10.0.0.6", "sourcePort": 1, "destination": "192.168.0.0", "destinationPort": 79, "action": "deny", "rule": null },
+    { "name": "just above the port range", "protocol": 6, "source": "10.0.0.6", "sourcePort": 1, "destination": "192.168.0.0", "destinationPort": 91, "action": "deny", "rule": null },
+    { "name": "other protocol", "protocol": 17, "source": "10.0.0.6", "sourcePort": 1, "destination": "192.168.0.0", "destinationPort": 80, "action": "deny", "rule": null },
+    { "name": "icmp has no ports", "protocol": 1, "source": "8.8.8.8", "destination": "192.168.0.1", "action": "allow", "rule": "allow-ping" },
+    { "name": "any covers unnamed protocols", "protocol": 47, "source": "10.0.0.5", "destination": "1.1.1.1", "action": "deny", "rule": "deny-host" },
+    { "name": "source port matches", "protocol": 17, "source": "8.8.8.8", "sourcePort": 53, "destination": "10.0.0.7", "destinationPort": 5353, "action": "allow", "rule": "allow-dns-reply" },
+    { "name": "source port differs", "protocol": 17, "source": "8.8.8.8", "sourcePort": 54, "destination": "10.0.0.7", "destinationPort": 53, "action": "deny", "rule": null }
+  ]
+}

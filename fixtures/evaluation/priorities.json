@@ -1,0 +1,18 @@
+{
+  "description": "With priorities, the smallest number is evaluated first and the listed order is irrelevant.",
+  "policy": {
+    "schemaVersion": 1,
+    "name": "Priorities",
+    "defaultAction": "allow",
+    "rules": [
+      { "id": "general", "priority": 100, "action": "deny", "protocol": "any", "source": "any", "destination": "172.16.0.0/12" },
+      { "id": "exception", "priority": 10, "action": "allow", "protocol": "tcp", "source": "any", "destination": "172.16.0.10", "destinationPorts": 443 }
+    ]
+  },
+  "cases": [
+    { "name": "exception first", "protocol": 6, "source": "1.1.1.1", "sourcePort": 5, "destination": "172.16.0.10", "destinationPort": 443, "action": "allow", "rule": "exception" },
+    { "name": "general rule", "protocol": 6, "source": "1.1.1.1", "sourcePort": 5, "destination": "172.16.0.10", "destinationPort": 80, "action": "deny", "rule": "general" },
+    { "name": "last address of the /12", "protocol": 17, "source": "1.1.1.1", "sourcePort": 5, "destination": "172.31.255.255", "destinationPort": 80, "action": "deny", "rule": "general" },
+    { "name": "default allow", "protocol": 17, "source": "1.1.1.1", "sourcePort": 5, "destination": "172.32.0.0", "destinationPort": 80, "action": "allow", "rule": null }
+  ]
+}

@@ -1,0 +1,29 @@
+import Tests.Decoding
+import Tests.Golden
+import Tests.Limits
+import Tests.Properties
+import Tests.Unit
+
+/-! `tests [--update] [SUITE…]` runs the named suites, or all of them. -/
+
+open Tests
+
+def main (args : List String) : IO UInt32 := do
+  let fixtures : System.FilePath := "../fixtures"
+  let update := args.contains "--update"
+  let wanted := args.filter (· != "--update")
+  let suites : List (String × TestM Unit) := [
+    ("addresses", addresses), ("prefixes", prefixes), ("json", json), ("rejected", rejected),
+    ("accepted", accepted), ("evaluation", evaluation fixtures),
+    ("golden", golden fixtures update), ("limits", limits),
+    ("properties-1", randomPolicies 1 1500), ("properties-2", randomPolicies 2 1500),
+    ("properties-3", randomPolicies 3 1500), ("properties-4", randomPolicies 4 1500)]
+  for name in wanted do
+    unless suites.any (·.1 == name) do
+      IO.eprintln s!"unknown suite '{name}'"
+      return 2
+  let mut ok := true
+  for (name, t) in suites do
+    if wanted.isEmpty || wanted.contains name then
+      ok := (← suite name t) && ok
+  return if ok then 0 else 1

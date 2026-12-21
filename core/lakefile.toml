@@ -1,6 +1,6 @@
 name = "configguard"
 version = "0.1.0"
-defaultTargets = ["ConfigGuard"]
+defaultTargets = ["ConfigGuard", "configguard"]
 
 [leanOptions]
 autoImplicit = false
@@ -8,3 +8,15 @@ relaxedAutoImplicit = false
 
 [[lean_lib]]
 name = "ConfigGuard"
+
+[[lean_exe]]
+name = "configguard"
+root = "Main"
+
+[[lean_lib]]
+name = "Tests"
+globs = ["Tests.+"]
+
+[[lean_exe]]
+name = "tests"
+root = "Tests.Main"

@@ -58,6 +58,7 @@ const rules = { text: "*filter\n:INPUT DROP [0:0]\nCOMMIT\n" };
 for (const [path, data, requests] of [
   ["/api/v1/analyses", policy, 16],
   ["/api/v1/imports/iptables", rules, 21],
+  ["/api/v1/comparisons", { before: policy, after: policy }, 16],
 ] as const) {
   test(`limits ${path} per client address`, async ({ request }) => {
     const send = (address: string) =>
@@ -83,6 +84,16 @@ test("counts an IPv6 network as one client", async ({ request }) => {
     ),
   );
   expect(responses.filter((r) => r.status() === 429).length).toBeGreaterThanOrEqual(4);
+});
+
+test("lets two large documents through for a comparison", async ({ request }) => {
+  const document = JSON.stringify(policy) + " ".repeat(250_000);
+  const response = await request.post("/api/v1/comparisons", {
+    data: `{"before": ${document}, "after": ${document}}`,
+    headers: { "Content-Type": "application/json", "X-Real-IP": randomAddress() },
+  });
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ complete: true, changes: [] });
 });
 
 test("rejects large bodies in the format of the API", async ({ request }) => {

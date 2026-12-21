@@ -122,6 +122,46 @@ describe("iptables import", () => {
   });
 });
 
+describe("comparison", () => {
+  const before = read("fixtures/policies/three-tier.json");
+  const versions = (after: string) => `{"before": ${before}, "after": ${after}}`;
+
+  it.each(["three-tier", "reordered"])("reports what the engine reports for %s", async (name) => {
+    const file = name === "reordered" ? "three-tier-reordered" : "three-tier-next";
+    const request = versions(read(`fixtures/comparisons/${file}.json`));
+    matches("Versions", JSON.parse(request));
+    const response = await post("/comparisons", request);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const { work, ...comparison } = await response.json();
+    matches("Comparison", { ...comparison, work });
+    expect(comparison).toEqual(JSON.parse(read(`fixtures/comparisons/expected/${name}.json`)));
+  });
+
+  it("accepts two large documents and rejects more", async () => {
+    const padded = before + " ".repeat(262_144 - before.length);
+    const bytes = 524_288 - '{"before": , "after": }'.length;
+    const other = before + " ".repeat(bytes - padded.length - before.length);
+    const largest = `{"before": ${padded}, "after": ${other}}`;
+    expect(largest.length).toBe(524_288);
+    const response = await post("/comparisons", largest);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ complete: true, changes: [] });
+    await expectError(await post("/comparisons", `${largest} `), 413, "document_too_large");
+  });
+
+  it("says which version is wrong", async () => {
+    const wrong = await expectError(
+      await post("/comparisons", versions('{"schemaVersion": 1}')),
+      422,
+      "invalid_policy",
+    );
+    expect(wrong).toMatchObject({ issues: [{ path: "/after" }, { path: "/after" }, {}] });
+    await expectError(await post("/comparisons", before), 422, "invalid_policy");
+    await expectError(await post("/comparisons", versions("")), 400, "malformed_document");
+  });
+});
+
 describe("errors", () => {
   it("rejects malformed and invalid documents", async () => {
     const malformed = await expectError(

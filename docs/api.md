@@ -13,11 +13,12 @@ Base path: `/api/v1`
 | `POST /imports/iptables` | Turn [iptables rules](iptables.md) into a policy |
 | `POST /analyses` | Analyze a policy |
 | `POST /analyses?store=true` | Analyze and save the report |
+| `POST /comparisons` | Find what two versions of a policy decide differently |
 | `GET /analyses/{id}` | Read a saved report |
 | `GET /analyses/{id}/findings` | Read only its findings |
 | `DELETE /analyses/{id}` | Delete a saved report |
 
-Except for imports, the request body is the policy document itself, sent as `application/json`.
+Except for imports and comparisons, the request body is the policy document itself, sent as `application/json`.
 
 ```sh
 curl -H 'Content-Type: application/json' --data-binary @fixtures/policies/misconfigured.json \
@@ -36,6 +37,17 @@ sudo iptables-save | jq --raw-input --slurp '{text: ., chain: "INPUT", inInterfa
         http://127.0.0.1:18890/api/v1/imports/iptables | jq .policy > policy.json
 ```
 
+## Comparing versions
+
+The request contains both policy documents. The answer lists the differences as described in
+[policy-semantics.md](policy-semantics.md#comparing-versions).
+
+```sh
+jq --slurp '{before: .[0], after: .[1]}' before.json after.json |
+    curl -H 'Content-Type: application/json' --data-binary @- \
+        http://127.0.0.1:18890/api/v1/comparisons | jq '.complete, .changes'
+```
+
 ## Behavior
 
 - Analyses are synchronous. An analysis takes milliseconds for typical policies and a few seconds at
@@ -44,6 +56,8 @@ sudo iptables-save | jq --raw-input --slurp '{text: ., chain: "INPUT", inInterfa
   (`400` or `422`).
 - `200` from `POST /analyses` does not mean that the policy is fine. Check `complete`, the status of
   the invariants, and the findings.
+- `200` from `POST /comparisons` does not mean that the versions are equivalent. They are if `changes` is
+  empty and `complete` is `true`.
 - The identifier of a saved report is the only protection it has. Treat it like a password.
 - Responses are never cacheable. There are no CORS headers, so pages of other origins cannot use the
   API from a browser.
@@ -64,12 +78,12 @@ sudo iptables-save | jq --raw-input --slurp '{text: ., chain: "INPUT", inInterfa
 | 405 | `method_not_allowed` | See the `Allow` header |
 | 408 | none; the response has no content | The document did not arrive in time |
 | 409 | `storage_disabled` | Analyze without saving |
-| 413 | `document_too_large` | At most 262,144 bytes |
+| 413 | `document_too_large` | At most 262,144 bytes, or 524,288 for a comparison |
 | 415 | `unsupported_media_type` | Send `application/json` |
 | 422 | `invalid_policy`, `invalid_rules`, `invalid_request` | Fix the policy, the rules or the fields of the import request |
 | 429 | `rate_limited` | Wait; sent by the proxy |
 | 500 | `internal_error` | Report it with the `requestId` |
 | 503 | `busy`, `storage_unavailable`, `storage_full`, `unavailable` | Try again later |
 
-Limits per client address in the supplied proxy configuration: 20 analyses per minute with bursts of
-10, 30 imports per minute with bursts of 15, and 5 other requests per second with bursts of 20.
+Limits per client address in the supplied proxy configuration: 20 analyses and comparisons per
+minute with bursts of 10, 30 imports per minute with bursts of 15, and 5 other requests per second with bursts of 20.

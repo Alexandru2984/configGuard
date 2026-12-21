@@ -11,13 +11,13 @@ this server must not be reachable from the public internet.
 namespace Server
 open Std.Async Std.Http
 
-/-- Reads a request body of at most `Limits.bytes` bytes. -/
-private def readBody (body : Body.Stream) : Server.Handler ByteArray := do
+/-- Reads a request body of at most `limit` bytes. -/
+private def readBody (body : Body.Stream) (limit : Nat) : Server.Handler ByteArray := do
   let tooLarge : Failure := {
     status := 413, code := "document_too_large"
-    message := s!"Documents have at most {ConfigGuard.Limits.bytes} bytes." }
+    message := s!"Documents have at most {limit} bytes." }
   if let some (.fixed n) ← (body.getKnownSize : Async _) then
-    if n > ConfigGuard.Limits.bytes then throw tooLarge
+    if n > limit then throw tooLarge
   let mut data := ByteArray.empty
   repeat
     let received ← (do try return some (← body.recv) catch _ => return none : Async _)
@@ -27,7 +27,7 @@ private def readBody (body : Body.Stream) : Server.Handler ByteArray := do
                 message := "The document was not received completely." }
     let some chunk := next | break
     data := data ++ chunk.data
-    if data.size > ConfigGuard.Limits.bytes then throw tooLarge
+    if data.size > limit then throw tooLarge
   return data
 
 private def respond (requestId : String) (r : Response) : Async (Std.Http.Response Body.Any) := do

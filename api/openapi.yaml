@@ -103,6 +103,32 @@ paths:
         "422": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /comparisons:
+    post:
+      operationId: comparePolicies
+      summary: Find the packets that two versions of a policy decide differently
+      description: >
+        Nothing is stored. Paths in errors start with `/before` or `/after`. See "Comparing versions" in
+        docs/policy-semantics.md.
+      requestBody:
+        required: true
+        description: Two policy documents, together at most 524288 bytes.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Versions" }
+      responses:
+        "200":
+          description: The differences. Versions that differ are a normal answer here.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Comparison" }
+        "400": { $ref: "#/components/responses/Error" }
+        "408": { description: The document did not arrive in time. The response has no content. }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /analyses/{id}:
     parameters:
       - $ref: "#/components/parameters/Id"
@@ -339,9 +365,10 @@ components:
         limits:
           type: object
           additionalProperties: false
-          required: [documentBytes, rules, zones, invariants, queries, work]
+          required: [documentBytes, comparisonBytes, rules, zones, invariants, queries, work]
           properties:
             documentBytes: { type: integer }
+            comparisonBytes: { type: integer }
             rules: { type: integer }
             zones: { type: integer }
             invariants: { type: integer }
@@ -532,6 +559,69 @@ components:
         createdAt: { type: [string, "null"], format: date-time }
         expiresAt: { type: [string, "null"], format: date-time }
         report: { $ref: "#/components/schemas/Report" }
+    Versions:
+      type: object
+      additionalProperties: false
+      required: [before, after]
+      properties:
+        before: { $ref: "#/components/schemas/Policy" }
+        after: { $ref: "#/components/schemas/Policy" }
+    ComparedPolicy:
+      type: object
+      additionalProperties: false
+      required: [name, description, partial, rules]
+      properties:
+        name: { type: string }
+        description: { type: string }
+        partial: { type: boolean }
+        rules: { type: integer, description: The number of rules. }
+    Decision:
+      type: object
+      additionalProperties: false
+      required: [action, decidedBy, description]
+      properties:
+        action: { $ref: "#/components/schemas/Action" }
+        decidedBy:
+          type: [string, "null"]
+          description: The rule that decides the packet, or null for the default action.
+        description: { type: string, description: The description of that rule. }
+    Comparison:
+      type: object
+      additionalProperties: false
+      required: [engineVersion, schemaVersion, before, after, complete, changes, work]
+      properties:
+        engineVersion: { type: string }
+        schemaVersion: { type: integer }
+        before: { $ref: "#/components/schemas/ComparedPolicy" }
+        after: { $ref: "#/components/schemas/ComparedPolicy" }
+        complete:
+          type: boolean
+          description: >
+            Whether every change is listed. If so and there are none, the versions decide every packet
+            alike.
+        changes:
+          type: array
+          description: >
+            One entry for every pair of rules that decide some packet differently. Newly allowed packets
+            come first.
+          items:
+            type: object
+            additionalProperties: false
+            required: [packet, certain, before, after]
+            properties:
+              packet: { $ref: "#/components/schemas/Packet" }
+              certain:
+                type: boolean
+                description: Whether the change happens whichever conditional rules apply.
+              before: { $ref: "#/components/schemas/Decision" }
+              after: { $ref: "#/components/schemas/Decision" }
+        work:
+          type: object
+          additionalProperties: false
+          required: [used, limit]
+          properties:
+            used: { type: integer }
+            limit: { type: integer }
     Findings:
       type: object
       additionalProperties: false

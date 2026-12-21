@@ -111,7 +111,7 @@ private def version (app : App) : Response :=
     ("schemaVersion", schemaVersion),
     ("lean", Lean.versionString),
     ("limits", .obj #[
-      ("documentBytes", Limits.bytes), ("rules", Limits.rules), ("zones", Limits.zones),
+      ("documentBytes", Limits.bytes), ("comparisonBytes", Limits.comparisonBytes), ("rules", Limits.rules), ("zones", Limits.zones),
       ("invariants", Limits.invariants), ("queries", Limits.queries), ("work", workLimit)]),
     ("storage", .obj #[
       ("enabled", app.settings.storage),
@@ -142,6 +142,15 @@ private def createAnalysis (app : App) (store : Bool) (body : ByteArray) : Handl
   return {
     status := 201, body := some (analysisBody (some saved) report)
     headers := [("Location", s!"/api/v1/analyses/{saved.id}")] }
+
+private def createComparison (app : App) (body : ByteArray) : Handler Response := do
+  let (before, after) ← accept "invalid_policy" "A version is not a valid policy." (readVersions body)
+  let start ← IO.monoMsNow
+  let (report, complete) ← admitted app fun () =>
+    let c := comparePolicies workLimit before after
+    ((Render.comparison before after c).render, c.complete)
+  app.metrics.countAnalysis ((← IO.monoMsNow) - start) complete
+  return { status := 200, body := some report }
 
 private def importIptables (app : App) (body : ByteArray) : Handler Response := do
   let fields ← accept "invalid_request" "The request has the wrong fields." <|
@@ -176,7 +185,7 @@ private def metrics (app : App) : Handler Response := do
 /-- The endpoints. Those that need the request body get it only once the route is known. -/
 private inductive Endpoint
   | plain (run : Handler Response)
-  | document (run : ByteArray → Handler Response)
+  | document (run : ByteArray → Handler Response) (limit : Nat := Limits.bytes)
 
 /-- A path with the methods it supports. `name` stands for the path in logs and metrics. -/
 private structure Route where
@@ -203,6 +212,9 @@ private def route (app : App) (path query : String) : Option Route :=
   | ["api", "v1", "imports", "iptables"] => some {
       name := "/api/v1/imports/iptables"
       methods := [("POST", .document (importIptables app))] }
+  | ["api", "v1", "comparisons"] => some {
+      name := "/api/v1/comparisons"
+      methods := [("POST", .document (createComparison app) Limits.comparisonBytes)] }
   | ["api", "v1", "analyses"] => some {
       name := "/api/v1/analyses"
       methods := [("POST", .document fun body => do
@@ -222,12 +234,12 @@ private def mediaType (contentType : String) : String :=
   ((contentType.splitOn ";").headD "").trimAscii.toString.toLower
 
 /--
-Answers one request. `readBody` is only called for endpoints that take a document, after the method
-and the content type have been checked. Requiring the JSON media type also means that browsers never
-send such a request across origins without asking first.
+Answers one request. `readBody` gets the largest accepted size. It is only called for endpoints that
+take a document, after the method and the content type have been checked. Requiring the JSON media type
+also means that browsers never send such a request across origins without asking first.
 -/
 def handle (app : App) (requestId method target : String) (contentType : Option String)
-    (readBody : Handler ByteArray) : Async (String × Response) := do
+    (readBody : Nat → Handler ByteArray) : Async (String × Response) := do
   let (path, query) := match target.splitOn "?" with
     | [path] => (path, "")
     | path :: rest => (path, "?".intercalate rest)
@@ -241,11 +253,11 @@ def handle (app : App) (requestId method target : String) (contentType : Option 
                 headers := [("Allow", ", ".intercalate (r.methods.map (·.1)))] }
     match endpoint with
     | .plain run => run
-    | .document run =>
+    | .document run limit =>
       unless contentType.any (mediaType · == "application/json") do
         throw { status := 415, code := "unsupported_media_type"
                 message := "Send the document as application/json." }
-      run (← readBody)
+      run (← readBody limit)
   try
     match ← run.run with
     | .ok response => return (r.name, response)

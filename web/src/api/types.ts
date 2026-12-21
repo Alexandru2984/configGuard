@@ -90,7 +90,7 @@ export interface ImportedPolicy {
   inInterface: string;
   outInterface: string;
   interfaces: string[];
-  policy: object;
+  policy: { rules: { id: string }[] };
   /** The line of each rule of the policy. */
   lines: number[];
   skipped: { line: number; reason: "state" | "interface" | "effect" | "unreachable" }[];
@@ -105,12 +105,52 @@ export interface Issue {
   column: number | null;
 }
 
+export interface Validation {
+  valid: boolean;
+  issues: Issue[];
+}
+
+export interface ComparedPolicy {
+  name: string;
+  description: string;
+  /** The rules also decide traffic that the policy leaves out. */
+  partial: boolean;
+  rules: number;
+}
+
+export interface Decision {
+  action: Action;
+  /** `null` when the default action decides. */
+  decidedBy: string | null;
+  description: string;
+}
+
+/** A packet that two versions decide differently. */
+export interface Change {
+  packet: Packet;
+  /** Whether it happens whichever conditional rules apply. */
+  certain: boolean;
+  before: Decision;
+  after: Decision;
+}
+
+export interface Comparison {
+  engineVersion: string;
+  schemaVersion: number;
+  before: ComparedPolicy;
+  after: ComparedPolicy;
+  complete: boolean;
+  changes: Change[];
+  work: { used: number; limit: number };
+}
+
 export interface Version {
   engineVersion: string;
   schemaVersion: number;
   lean: string;
   limits: {
     documentBytes: number;
+    comparisonBytes: number;
     rules: number;
     zones: number;
     invariants: number;

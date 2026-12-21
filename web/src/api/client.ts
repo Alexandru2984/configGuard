@@ -1,4 +1,4 @@
-import type { Analysis, ImportedPolicy, Issue, Version } from "./types";
+import type { Analysis, Comparison, ImportedPolicy, Issue, Validation, Version } from "./types";
 
 /** Longer than the server needs for a full queue of worst-case analyses. */
 const TIMEOUT_MS = 60_000;
@@ -21,6 +21,12 @@ export class ApiError extends Error {
     this.issues = issues;
     this.requestId = requestId;
   }
+}
+
+/** Any failure, as something that can be shown. */
+export function asApiError(error: unknown): ApiError {
+  if (error instanceof ApiError) return error;
+  return new ApiError("unknown", "The answer could not be shown. Reload the page and try again.");
 }
 
 interface ErrorBody {
@@ -70,6 +76,26 @@ export function analyze(text: string, store: boolean, signal: AbortSignal): Prom
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: text,
+    signal,
+  });
+}
+
+/** Checks a document. `text` is sent exactly as written. */
+export function validate(text: string, signal: AbortSignal): Promise<Validation> {
+  return request("/policies/validate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: text,
+    signal,
+  });
+}
+
+/** Compares two valid policy documents. */
+export function compare(before: string, after: string, signal: AbortSignal): Promise<Comparison> {
+  return request("/comparisons", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: `{"before":${before},"after":${after}}`,
     signal,
   });
 }

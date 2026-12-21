@@ -173,16 +173,18 @@ function select(view: EditorView, range: Range | null) {
 
 interface Props {
   ref?: Ref<EditorHandle>;
+  label: string;
   initialText: string;
   onChange: (text: string) => void;
 }
 
-export default function Editor({ ref, initialText, onChange }: Props) {
+export default function Editor({ ref, label, initialText, onChange }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const changed = useRef(onChange);
   changed.current = onChange;
   const initial = useRef(initialText);
+  const name = useRef(label);
 
   useEffect(() => {
     if (!host.current) return;
@@ -212,7 +214,7 @@ export default function Editor({ ref, initialText, onChange }: Props) {
           ruleNotes,
           theme,
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ "aria-label": "Policy document", tabindex: "0" }),
+          EditorView.contentAttributes.of({ "aria-label": name.current, tabindex: "0" }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) changed.current(update.state.doc.toString());
           }),

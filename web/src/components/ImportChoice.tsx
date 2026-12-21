@@ -7,7 +7,7 @@ export interface Selection {
 }
 
 interface Props {
-  imported: ImportedPolicy;
+  imported: Omit<ImportedPolicy, "policy" | "lines" | "skipped">;
   onChange: (selection: Selection) => void;
 }
 

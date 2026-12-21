@@ -47,7 +47,15 @@ const version = {
   engineVersion: "0.1.0",
   schemaVersion: 1,
   lean: "4",
-  limits: { documentBytes: 262144, rules: 1, zones: 1, invariants: 1, queries: 1, work: 1 },
+  limits: {
+    documentBytes: 262144,
+    comparisonBytes: 524288,
+    rules: 1,
+    zones: 1,
+    invariants: 1,
+    queries: 1,
+    work: 1,
+  },
   storage: { enabled: true, retentionHours: 24 },
 };
 

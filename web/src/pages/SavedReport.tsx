@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { ApiError, deleteAnalysis, getAnalysis } from "../api/client";
 import type { Analysis } from "../api/types";
 import { ReportView } from "../components/ReportView";
-import { downloadReport } from "../lib/download";
+import { downloadJson } from "../lib/download";
 
 type State =
   | { kind: "loading" }
@@ -96,7 +96,11 @@ export function SavedReport() {
             {new Date(analysis.expiresAt ?? "").toLocaleString()}.
           </p>
         </div>
-        <button type="button" className="button" onClick={() => downloadReport(analysis.report)}>
+        <button
+          type="button"
+          className="button"
+          onClick={() => downloadJson(analysis.report.policyName, analysis.report)}
+        >
           Download report
         </button>
         {confirming ? (

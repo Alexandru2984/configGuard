@@ -53,16 +53,23 @@ test("does not lead to internal addresses", async ({ baseURL }) => {
   }
 });
 
-test("limits analyses per client address", async ({ request }) => {
-  const send = (address: string) =>
-    request.post("/api/v1/analyses", { data: policy, headers: { "X-Real-IP": address } });
-  const address = randomAddress();
-  const responses = await Promise.all(Array.from({ length: 16 }, () => send(address)));
-  const limited = responses.filter((r) => r.status() === 429);
-  expect(limited.length).toBeGreaterThanOrEqual(4);
-  expect(await limited[0]?.json()).toMatchObject({ error: { code: "rate_limited" } });
-  expect((await send(randomAddress())).status()).not.toBe(429);
-});
+const rules = { text: "*filter\n:INPUT DROP [0:0]\nCOMMIT\n" };
+
+for (const [path, data, requests] of [
+  ["/api/v1/analyses", policy, 16],
+  ["/api/v1/imports/iptables", rules, 21],
+] as const) {
+  test(`limits ${path} per client address`, async ({ request }) => {
+    const send = (address: string) =>
+      request.post(path, { data, headers: { "X-Real-IP": address } });
+    const address = randomAddress();
+    const responses = await Promise.all(Array.from({ length: requests }, () => send(address)));
+    const limited = responses.filter((r) => r.status() === 429);
+    expect(limited.length).toBeGreaterThanOrEqual(4);
+    expect(await limited[0]?.json()).toMatchObject({ error: { code: "rate_limited" } });
+    expect((await send(randomAddress())).status()).toBe(200);
+  });
+}
 
 test("counts an IPv6 network as one client", async ({ request }) => {
   const group = () => (1 + Math.floor(Math.random() * 0xfffe)).toString(16);

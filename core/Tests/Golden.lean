@@ -8,7 +8,7 @@ changes with every optimization and says nothing about correctness.
 namespace Tests
 open ConfigGuard
 
-private def withoutWork : Json → Json
+def withoutWork : Json → Json
   | .obj fields => .obj (fields.filter (·.1 != "work"))
   | j => j
 

@@ -25,6 +25,9 @@ does not have. The import therefore answers a narrower question:
 | Interface on which packets arrive | The first one in the rules whose name looks external (`eth…`, `en…`, `wl…`, `ww…`, `ppp…`, `bond…`, `venet…`), otherwise one that no rule names |
 | Interface on which packets leave | For `OUTPUT` the same; for `FORWARD` the first other interface in the rules except `lo` |
 
+A rule that has no effect for one choice can be essential for another. Do not remove a rule because one
+report calls it unused; the reports repeat this warning.
+
 The chosen values are part of the description of the policy and of the report. Repeat the import for
 every combination that matters, for example once for the Internet and once for a VPN.
 

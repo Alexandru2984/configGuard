@@ -418,13 +418,15 @@ private def ruleId (chain : String) (position : Nat) : String :=
     if c.isAlphanum || c == '-' || c == '_' || c == '.' then c else '_'
   s!"{safe}-{position}"
 
+private def shorten (length : Nat) (s : String) : String :=
+  if s.length ≤ length then s else (s.take (length - 1)).toString ++ "…"
+
 /-- The text of a rule and the calls that lead to it. -/
 private def describe (text : String) (calls : List String) : String :=
   let via := if calls.isEmpty then "" else s!" (via {", ".intercalate calls.reverse})"
   let room := Limits.descriptionLength - via.length
   let clean := text.map fun c => if c.toNat < 0x20 || c.toNat == 0x7f then ' ' else c
-  let shown := if clean.length ≤ room then clean else (clean.take (room - 1)).toString ++ "…"
-  (shown ++ via).take Limits.descriptionLength |>.toString
+  shorten Limits.descriptionLength (shorten room clean ++ via)
 
 private def build (rs : Ruleset) (input output : String) :
     Nat → (path calls : List String) → (chain : String) → StateT Build (Except Issue) Chain
@@ -503,7 +505,7 @@ def publicAddresses : List Interval :=
 /-- Asks which well-known services the Internet can reach. -/
 private def serviceQueries : List Query :=
   Analyze.sensitiveServices.map fun (port, service) => {
-    id := s!"{(service.map fun c => if c == ' ' then '-' else c).toLower}-from-internet"
+    id := (service.map fun c => if c == ' ' then '-' else c).toLower
     description := s!"{service} (TCP port {port}) from public addresses"
     matcher := { Matcher.everything with
       protocols := [.single Protocol.tcp], source := publicAddresses
@@ -525,13 +527,13 @@ private def looksExternal (name : String) : Bool :=
   ["eth", "en", "wl", "ww", "ppp", "bond", "venet"].any (name.startsWith ·)
 
 private def lineList (lines : List Nat) : String :=
-  let shown := ", ".intercalate ((lines.take 5).map toString)
-  let more := if lines.length > 5 then s!" and {lines.length - 5} more" else ""
+  let shown := ", ".intercalate ((lines.take 3).map toString)
+  let more := if lines.length > 3 then s!" and {lines.length - 3} more" else ""
   s!"{if lines.length = 1 then "line" else "lines"} {shown}{more}"
 
 private def describePolicy (chain input output : String) (ignored : List String)
     (skipped : List (Nat × Skip)) (conditional : Bool) : String :=
-  let named (s : String) := if s.isEmpty then "an interface that no rule names" else s
+  let named (s : String) := if s.isEmpty then "an interface no rule names" else s
   let scope := match chain with
     | "INPUT" => s!"New connections to this host that arrive on {named input}."
     | "OUTPUT" => s!"New connections from this host that leave on {named output}."
@@ -543,10 +545,11 @@ private def describePolicy (chain input output : String) (ignored : List String)
   let left := part .state "for packets that open no connection" ++
     part .interface "for other interfaces" ++ part .effect "without a decision" ++
     part .unreachable "that no packet reaches"
-  scope ++ s!" Imported from the iptables chain {chain}." ++
+  shorten Limits.descriptionLength <| scope ++ s!" From the iptables chain {chain}." ++
     (if left.isEmpty then "" else s!" Left out: rules {", ".intercalate left}.") ++
-    (if conditional then " Rules with conditions that cannot be analyzed are conditional." else "") ++
-    (if ignored.isEmpty then "" else s!" Not read: {", ".intercalate ignored}.")
+    (if conditional then " Conditional rules have conditions that cannot be analyzed." else "") ++
+    (if ignored.isEmpty then "" else s!" Not read: {", ".intercalate ignored}.") ++
+    (if chain == "OUTPUT" then "" else " Queries: what public addresses can reach.")
 
 /-- Makes identifiers unique. A rule appears once per call of its chain, or in several parts. -/
 private def uniqueIds (rules : List Rule) : List Rule := Id.run do
@@ -596,7 +599,7 @@ def read (text : String) (selection : Selection := {}) : Except (Array Issue) Im
     let policy : Policy := {
       name := s!"iptables {chain}"
       description := describePolicy chain input output rs.ignored skipped (flat.any (·.conditional))
-      defaultAction, rules := uniqueIds flat, invariants := []
+      defaultAction, rules := uniqueIds flat, invariants := [], isPartial := true
       zones := if chain == "OUTPUT" then [] else
         [{ name := "public", trust := .untrusted, addresses := publicAddresses }]
       queries := if chain == "OUTPUT" then [] else serviceQueries }

@@ -35,6 +35,7 @@ def rejected : TestM Unit := do
     (document [("name", "5")], "wrong_type", "/name"),
     (document [("name", "\"\\u0000\"")], "control_character", "/name"),
     (document [("name", "\"" ++ "".pushn 'x' 121 ++ "\"")], "too_long", "/name"),
+    (document [("partial", "0")], "wrong_type", "/partial"),
     (document [("defaultAction", "\"drop\"")], "invalid_value", "/defaultAction"),
     (document [("rules", "{}")], "wrong_type", "/rules"),
     (document [("rules", "[1]")], "wrong_type", "/rules/0"),
@@ -130,5 +131,13 @@ def accepted : TestM Unit := do
     | _ => none
   equal "conditional" (conditional "true") (some true)
   equal "not conditional" (conditional "false") (some false)
+  let advice (partially : String) : List Bool :=
+    let rules := many 2 fun i => rule [("id", s!"\"r{i}\"")]
+    match readPolicy (document [("partial", partially), ("rules", rules)]).toUTF8 with
+    | .ok p => (analyze p).findings.filterMap fun f =>
+        if f.kind = .defect then some ((f.remediation.splitOn "check first").length > 1) else none
+    | .error _ => []
+  equal "advice for a partial policy" (advice "true") [true]
+  equal "advice for a complete policy" (advice "false") [false]
 
 end Tests

@@ -74,6 +74,8 @@ structure Policy where
   rules : List Rule
   invariants : List Invariant
   queries : List Query
+  /-- Whether the rules also decide traffic that the policy leaves out. -/
+  isPartial : Bool := false
 deriving Repr, Inhabited
 
 /-- Puts prioritized rules in evaluation order: a smaller number is evaluated earlier. -/

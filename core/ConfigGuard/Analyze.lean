@@ -82,6 +82,7 @@ def RuleStatus.name : RuleStatus → String
 structure Report where
   policyName : String
   policyDescription : String
+  isPartial : Bool
   defaultAction : Action
   /-- Rules in evaluation order. -/
   rules : List (Rule × RuleStatus)
@@ -385,6 +386,13 @@ private def checkQuery (p : Policy) (q : Query) : AnalyzeM QueryResult := do
   if allowed == .exhausted || denied == .exhausted then unanswered s!"query '{q.id}'"
   return { id := q.id, description := q.description, allowed, denied }
 
+/-- A rule without effect in a partial policy can still matter for the traffic that is left out. -/
+private def warnAboutRemoval (f : Finding) : Finding :=
+  if f.kind = .defect || f.code == "redundant_rule" then
+    { f with remediation := f.remediation ++ " The policy covers only part of the traffic that \
+        these rules decide, so check first whether the rule matters for the rest." }
+  else f
+
 private def run (p : Policy) : AnalyzeM Report := do
   let invariants ← p.invariants.mapM fun i => return (i, ← checkInvariant p i)
   let queries ← p.queries.mapM (checkQuery p)
@@ -400,8 +408,10 @@ private def run (p : Policy) : AnalyzeM Report := do
       remediation := "Declare the isolation and availability requirements of the network." }
   let s ← get
   return {
-    policyName := p.name, policyDescription := p.description, defaultAction := p.defaultAction, rules, invariants, queries
-    findings := s.findings.toList.mergeSort fun a b => a.severity.rank ≥ b.severity.rank
+    policyName := p.name, policyDescription := p.description, isPartial := p.isPartial
+    defaultAction := p.defaultAction, rules, invariants, queries
+    findings := (s.findings.toList.map fun f => if p.isPartial then warnAboutRemoval f else f).mergeSort
+      fun a b => a.severity.rank ≥ b.severity.rank
     inconclusive := s.inconclusive.toList, work := workLimit - s.fuel }
 
 end Analyze

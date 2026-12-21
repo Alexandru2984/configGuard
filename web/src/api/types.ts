@@ -63,6 +63,8 @@ export interface Report {
   schemaVersion: number;
   policyName: string;
   policyDescription: string;
+  /** The rules also decide traffic that the policy leaves out. */
+  partial: boolean;
   defaultAction: Action;
   complete: boolean;
   inconclusive: string[];
@@ -78,6 +80,20 @@ export interface Analysis {
   createdAt: string | null;
   expiresAt: string | null;
   report: Report;
+}
+
+/** One chain of an iptables rule set as a policy document. */
+export interface ImportedPolicy {
+  chain: string;
+  chains: string[];
+  /** Empty for an interface that no rule names. */
+  inInterface: string;
+  outInterface: string;
+  interfaces: string[];
+  policy: object;
+  /** The line of each rule of the policy. */
+  lines: number[];
+  skipped: { line: number; reason: "state" | "interface" | "effect" | "unreachable" }[];
 }
 
 export interface Issue {

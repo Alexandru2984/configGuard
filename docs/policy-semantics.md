@@ -82,6 +82,7 @@ The machine-readable schema is `components.schemas.Policy` in
 | `name` | yes | at most 120 characters |
 | `description` | no | at most 500 characters |
 | `defaultAction` | yes | `allow` or `deny` |
+| `partial` | no | `true` if the rules also decide traffic that the policy leaves out, see [below](#partial-policies) |
 | `zones` | no | named address sets with a trust level |
 | `rules` | yes | `id`, `action`, `protocol`, `source`, `destination`; optionally `description`, `priority`, `conditional`, `sourcePorts`, `destinationPorts` |
 | `invariants` | no | a match condition, `expect`, and optionally `severity` (default `high`) |
@@ -102,6 +103,13 @@ The reader is strict, because a security tool must not guess:
 | `syntax` | The text is not JSON, or exceeds the size or nesting limit. | 400 |
 | `schema` | The JSON has the wrong shape. | 422 |
 | `semantic` | The shape is right but the content has no consistent meaning, such as an undefined zone. | 422 |
+
+## Partial policies
+
+Rules can decide more traffic than a policy describes. The [iptables import](iptables.md), for example,
+describes new connections on chosen interfaces, while the same rules also apply to other interfaces.
+Such a policy has `"partial": true`. This changes no decision. It adds a warning to the advice about
+rules without effect, because they can matter for the rest of the traffic.
 
 ## Zones and trust
 

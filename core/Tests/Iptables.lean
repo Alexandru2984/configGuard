@@ -1,4 +1,4 @@
-import Tests.Harness
+import Tests.Golden
 import Tests.Properties
 
 /-!
@@ -20,15 +20,18 @@ private def samples : List (String × String × Iptables.Selection) := [
   ("listing-other", "listing", { input := some "tun0" })]
 
 def importSamples (dir : System.FilePath) (update : Bool) : TestM Unit := do
-  for (name, source, selection) in samples do
+  let compare (name : String) (json : Json) : TestM Unit := do
     let expected := dir / "iptables" / "expected" / s!"{name}.json"
+    let actual := json.render ++ "\n"
+    if update then IO.FS.writeFile expected actual
+    check s!"{name} matches {expected}"
+      ((← expected.pathExists) && (← IO.FS.readFile expected) == actual)
+  for (name, source, selection) in samples do
     match Iptables.read (← IO.FS.readFile (dir / "iptables" / s!"{source}.rules")) selection with
     | .error issues => check name false (repr issues |>.pretty)
     | .ok i =>
-      let actual := (Render.imported i).render ++ "\n"
-      if update then IO.FS.writeFile expected actual
-      check s!"{name} matches {expected}"
-        ((← expected.pathExists) && (← IO.FS.readFile expected) == actual)
+      compare name (Render.imported i)
+      compare s!"{name}-report" (withoutWork (Render.report (analyze i.policy)))
 
 private def input (lines : List String) : String :=
   "\n".intercalate (["*filter", ":INPUT DROP [0:0]", ":own - [0:0]"] ++ lines ++ ["COMMIT", ""])
@@ -146,15 +149,22 @@ def importRules : TestM Unit := do
   equal "counters and line ends"
     ((Iptables.read ("*filter\r\n:INPUT DROP [1:2]\r\n[3:4] -A INPUT -p tcp -j ACCEPT\r\nCOMMIT\r\n")).toOption.map
       fun i => i.policy.rules.map (·.matcher)) (some [tcp])
-  -- Notes about long inputs must still fit in the description.
+  -- Notes about long inputs and deep calls must still fit in the descriptions.
   let lines := (List.range 600).flatMap fun _ =>
-    ["-A INPUT -i verylonginterfa -j DROP", "-A INPUT -m state --state INVALID -j DROP",
-     "-A INPUT -j LOG", "-A own -j DROP"]
-  let long := input (lines ++ ["-A INPUT -m limit --limit 1/s -j DROP", "-A INPUT -j RETURN",
-    "-A INPUT -j own", "COMMIT", "*nat", "-A X -j Y", "*mangle", "-A X -j Y", "*raw", "-A X -j Y",
-    "*security", "-A X -j Y"])
-  match Iptables.read long { input := some "abcdefghijklmno" } with
-  | .ok i => check "long description" (i.policy.description.length ≤ Limits.descriptionLength)
+    ["-A FORWARD -i verylonginterfa -j DROP", "-A FORWARD -m state --state INVALID -j DROP",
+     "-A FORWARD -j LOG", "-A own -j DROP"]
+  let name (i : Nat) : String := "".pushn 'c' 28 ++ toString i
+  let calls := (List.range 13).map fun i => s!"-A {name i} -j {name (i + 1)}"
+  let long := input ([":FORWARD DROP"] ++ (List.range 14).map (s!":{name ·} -") ++ calls ++
+    [s!"-A {name 13} -m limit --limit 1/s -m comment --comment \"{"".pushn 'x' 600}\" -j DROP",
+     s!"-A FORWARD -j {name 0}"] ++ lines ++ ["-A FORWARD -j RETURN", "-A FORWARD -j own", "COMMIT",
+     "*nat", "-A X -j Y", "*mangle", "-A X -j Y", "*raw", "-A X -j Y", "*security", "-A X -j Y"])
+  match Iptables.read long { chain := some "FORWARD", input := some "", output := some "" } with
+  | .ok i =>
+    let length := i.policy.description.length
+    check "long description" (450 < length && length ≤ Limits.descriptionLength)
+      s!"{length} characters"
+    equal "deep calls" (i.policy.rules.map (·.description.length)) [Limits.descriptionLength]
   | .error issues => check "long description" false (repr issues.toList |>.pretty)
 
 /-! ## Random rule sets -/

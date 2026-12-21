@@ -94,6 +94,7 @@ def report (r : Report) : Json := .obj #[
   ("schemaVersion", schemaVersion),
   ("policyName", r.policyName),
   ("policyDescription", r.policyDescription),
+  ("partial", r.isPartial),
   ("defaultAction", r.defaultAction.name),
   ("complete", r.inconclusive.isEmpty),
   ("inconclusive", .ofList .str r.inconclusive),

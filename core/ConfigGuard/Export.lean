@@ -64,6 +64,7 @@ def policy (p : Policy) : Json := .obj #[
   ("schemaVersion", .num 1),
   ("name", p.name),
   ("description", p.description),
+  ("partial", p.isPartial),
   ("defaultAction", p.defaultAction.name),
   ("zones", .ofList (fun z => .obj #[("name", z.name), ("trust", trust z.trust),
     ("addresses", oneOrMore (z.addresses.map fun i => address i))]) p.zones),

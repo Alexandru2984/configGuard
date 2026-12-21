@@ -108,6 +108,13 @@ private def optionalText (path key : String) (maxLength : Nat) (j : Json) :
   | none => return some ""
   | some v => text s!"{path}/{key}" maxLength v
 
+/-- True or false. Without a value, false. -/
+private def optionalFlag (path key : String) (j : Json) : Decoder (Option Bool) :=
+  match j.field? key with
+  | none => return some false
+  | some (.bool b) => return some b
+  | some _ => schema s!"{path}/{key}" "wrong_type" "Expected true or false."
+
 private def identifier (path : String) (j : Json) : Decoder (Option String) := do
   let some s ← text path Limits.idLength j | return none
   let valid (c : Char) := c.isAlphanum || c == '-' || c == '_' || c == '.'
@@ -305,10 +312,7 @@ private def rule (zones : List Zone) (path : String) (j : Json) :
   let description? ← optionalText path "description" Limits.descriptionLength j
   let priority? ← priority path j
   let action? ← action s!"{path}/action" (j.field? "action" |>.getD .null)
-  let conditional? ← match j.field? "conditional" with
-    | none => pure (some false)
-    | some (.bool b) => pure (some b)
-    | some _ => schema s!"{path}/conditional" "wrong_type" "Expected true or false."
+  let conditional? ← optionalFlag path "conditional" j
   let matcher? ← matcher zones path j
   let some id := id? | return none
   let some description := description? | return none
@@ -377,10 +381,11 @@ private def policy (j : Json) : Decoder (Option Policy) := do
   unless version == .num schemaVersion do
     return ← schema "/schemaVersion" "unsupported_schema_version"
       s!"This version supports schemaVersion {schemaVersion}."
-  let some j ← object "" ["schemaVersion", "name", "description", "defaultAction", "zones",
-      "rules", "invariants", "queries"] ["name", "defaultAction", "rules"] j | return none
+  let some j ← object "" ["schemaVersion", "name", "description", "defaultAction", "partial",
+      "zones", "rules", "invariants", "queries"] ["name", "defaultAction", "rules"] j | return none
   let name? ← text "/name" Limits.nameLength (j.field? "name" |>.getD .null)
   let description? ← optionalText "" "description" Limits.descriptionLength j
+  let partial? ← optionalFlag "" "partial" j
   let default? ← action "/defaultAction" (j.field? "defaultAction" |>.getD .null)
   -- Without zones every reference to one would be reported too, which hides the real problem.
   let some zones ← optionalList "" "zones" Limits.zones zone j | return none
@@ -401,8 +406,10 @@ private def policy (j : Json) : Decoder (Option Policy) := do
   unique "/queries" "id" "duplicate_id" (queries.map (·.id))
   let some name := name? | return none
   let some description := description? | return none
+  let some isPartial := partial? | return none
   let some defaultAction := default? | return none
-  return some { name, description, defaultAction, zones, rules := ordered, invariants, queries }
+  return some {
+    name, description, defaultAction, zones, rules := ordered, invariants, queries, isPartial }
 
 /-- An object in which every value is a string. -/
 private def strings (allowed required : List String) (j : Json) :

@@ -154,12 +154,14 @@ private partial def digits (count n : Nat) : Parser (Nat × Nat) := do
   | none => return (count, n)
 
 private def number : Parser Json := do
+  let start ← get
   let negative := (← peek) == some '-'.toUInt8
   if negative then advance
   let zero := (← peek) == some '0'.toUInt8
   let (count, n) ← digits 0 0
   if count == 0 then unexpected "a digit"
-  if zero && count > 1 then fail "unsupported_number" "Numbers have no leading zeros."
+  if zero && count > 1 then
+    throw { code := "unsupported_number", message := "Numbers have no leading zeros.", offset := start }
   if let some c ← peek then
     if c == '.'.toUInt8 || c == 'e'.toUInt8 || c == 'E'.toUInt8 then
       fail "unsupported_number" "Only integers are supported."

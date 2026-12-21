@@ -70,17 +70,24 @@ private def storage {α : Type} (app : App) (action : IO α) : Handler α := do
     throw { status := 503, code := "storage_unavailable"
             message := "Saved analyses are temporarily unavailable.", headers := [("Retry-After", "10")] }
 
-private def readDocument (body : ByteArray) : Handler Policy := do
-  match readPolicy body with
-  | .ok p => return p
+/-- The result of reading a document, or a failure with `code` if it is JSON but not valid. -/
+private def accept {α : Type} (code message : String) : Except (Array Issue) α → Handler α
+  | .ok a => return a
   | .error issues => do
     let malformed := issues.any (·.kind == .syntax)
     throw {
       status := if malformed then 400 else 422
-      code := if malformed then "malformed_document" else "invalid_policy"
-      message := if malformed then "The document cannot be read as JSON."
-        else "The document is not a valid policy."
+      code := if malformed then "malformed_document" else code
+      message := if malformed then "The document cannot be read as JSON." else message
       issues }
+
+/-- Runs a computation when there is room for it. -/
+private def admitted {α : Type} (app : App) (job : Unit → α) : Handler α := do
+  let some a ← (app.gate.run job : Async (Option α))
+    | app.metrics.countRejected
+      throw { status := 503, code := "busy", message := "Too many analyses are running. Try again."
+              headers := [("Retry-After", "5")] }
+  return a
 
 /-- An analysis as text. The report is already JSON and is inserted as is. -/
 private def analysisBody (saved : Option Store.Saved) (report : String) : String :=
@@ -121,16 +128,11 @@ private def createAnalysis (app : App) (store : Bool) (body : ByteArray) : Handl
   if store && !app.settings.storage then
     throw { status := 409, code := "storage_disabled"
             message := "This server does not save analyses. Repeat the request without 'store'." }
-  let policy ← readDocument body
+  let policy ← accept "invalid_policy" "The document is not a valid policy." (readPolicy body)
   let start ← IO.monoMsNow
-  let result ← (app.gate.run fun () =>
+  let (report, complete) ← admitted app fun () =>
     let report := analyze policy
-    ((Render.report report).render, report.inconclusive.isEmpty) :
-    Async (Option (String × Bool)))
-  let some (report, complete) := result
-    | app.metrics.countRejected
-      throw { status := 503, code := "busy", message := "Too many analyses are running. Try again."
-              headers := [("Retry-After", "5")] }
+    ((Render.report report).render, report.inconclusive.isEmpty)
   app.metrics.countAnalysis ((← IO.monoMsNow) - start) complete
   unless store do return { status := 200, body := some (analysisBody none report) }
   let some saved ← storage app (Store.save app.settings engineVersion report)
@@ -140,6 +142,19 @@ private def createAnalysis (app : App) (store : Bool) (body : ByteArray) : Handl
   return {
     status := 201, body := some (analysisBody (some saved) report)
     headers := [("Location", s!"/api/v1/analyses/{saved.id}")] }
+
+private def importIptables (app : App) (body : ByteArray) : Handler Response := do
+  let fields ← accept "invalid_request" "The request has the wrong fields." <|
+    readStrings ["text", "chain", "inInterface", "outInterface"] ["text"] body
+  let result ← admitted app fun () =>
+    (Iptables.read ((fields.lookup "text").getD "") {
+      chain := fields.lookup "chain", input := fields.lookup "inInterface"
+      output := fields.lookup "outInterface" }).map fun i => (Render.imported i).render
+  -- Every problem of the text is about its meaning, since the request itself was fine.
+  match result with
+  | .ok text => return { status := 200, body := some text }
+  | .error issues =>
+    throw { status := 422, code := "invalid_rules", message := "The rules cannot be imported.", issues }
 
 private def getAnalysis (app : App) (id : String) : Handler Response := do
   let some saved ← storage app (Store.find id) | throw analysisNotFound
@@ -185,6 +200,9 @@ private def route (app : App) (path query : String) : Option Route :=
   | ["api", "v1", "policies", "validate"] => some {
       name := "/api/v1/policies/validate"
       methods := [("POST", .document fun body => pure (validate body))] }
+  | ["api", "v1", "imports", "iptables"] => some {
+      name := "/api/v1/imports/iptables"
+      methods := [("POST", .document (importIptables app))] }
   | ["api", "v1", "analyses"] => some {
       name := "/api/v1/analyses"
       methods := [("POST", .document fun body => do

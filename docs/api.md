@@ -10,17 +10,30 @@ Base path: `/api/v1`
 | `GET /health` | Whether the service and its storage work |
 | `GET /version` | Engine version, limits, storage settings |
 | `POST /policies/validate` | Check a document without analyzing it |
+| `POST /imports/iptables` | Turn [iptables rules](iptables.md) into a policy |
 | `POST /analyses` | Analyze a policy |
 | `POST /analyses?store=true` | Analyze and save the report |
 | `GET /analyses/{id}` | Read a saved report |
 | `GET /analyses/{id}/findings` | Read only its findings |
 | `DELETE /analyses/{id}` | Delete a saved report |
 
-The request body is the policy document itself, sent as `application/json`.
+Except for imports, the request body is the policy document itself, sent as `application/json`.
 
 ```sh
 curl -H 'Content-Type: application/json' --data-binary @fixtures/policies/misconfigured.json \
     http://127.0.0.1:18890/api/v1/analyses
+```
+
+## Importing iptables rules
+
+The request is a JSON object with the rules in `text` and, optionally, `chain`, `inInterface` and
+`outInterface`. The answer contains the policy document, the values that were used, and the lines that
+were left out. Send its `policy` to `POST /analyses`.
+
+```sh
+sudo iptables-save | jq --raw-input --slurp '{text: ., chain: "INPUT", inInterface: "eth0"}' |
+    curl -H 'Content-Type: application/json' --data-binary @- \
+        http://127.0.0.1:18890/api/v1/imports/iptables | jq .policy > policy.json
 ```
 
 ## Behavior
@@ -53,10 +66,10 @@ curl -H 'Content-Type: application/json' --data-binary @fixtures/policies/miscon
 | 409 | `storage_disabled` | Analyze without saving |
 | 413 | `document_too_large` | At most 262,144 bytes |
 | 415 | `unsupported_media_type` | Send `application/json` |
-| 422 | `invalid_policy` | Fix the policy |
+| 422 | `invalid_policy`, `invalid_rules`, `invalid_request` | Fix the policy, the rules or the fields of the import request |
 | 429 | `rate_limited` | Wait; sent by the proxy |
 | 500 | `internal_error` | Report it with the `requestId` |
 | 503 | `busy`, `storage_unavailable`, `storage_full`, `unavailable` | Try again later |
 
 Limits per client address in the supplied proxy configuration: 20 analyses per minute with bursts of
-10, and 5 other requests per second with bursts of 20.
+10, 30 imports per minute with bursts of 15, and 5 other requests per second with bursts of 20.

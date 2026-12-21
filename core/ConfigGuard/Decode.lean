@@ -404,6 +404,16 @@ private def policy (j : Json) : Decoder (Option Policy) := do
   let some defaultAction := default? | return none
   return some { name, description, defaultAction, zones, rules := ordered, invariants, queries }
 
+/-- An object in which every value is a string. -/
+private def strings (allowed required : List String) (j : Json) :
+    Decoder (Option (List (String × String))) := do
+  let some (.obj fields) ← object "" allowed required j | return none
+  let mut out := #[]
+  for (key, value) in fields do
+    if let .str s := value then out := out.push (key, s)
+    else report .schema s!"/{key}" "wrong_type" "Expected a string."
+  return some out.toList
+
 end Decode
 
 /-- Decodes a parsed document, or explains why it has no meaning as a policy. -/
@@ -412,8 +422,8 @@ def decodePolicy (j : Json) : Except (Array Issue) Policy :=
   | (some p, #[]) => .ok p
   | (_, issues) => .error issues
 
-/-- Reads a policy document. -/
-def readPolicy (input : ByteArray) : Except (Array Issue) Policy :=
+/-- Reads JSON text. -/
+private def readJson (input : ByteArray) : Except (Array Issue) Json :=
   if input.size > Limits.bytes then
     .error #[{ kind := .syntax, code := "document_too_large",
                message := s!"Documents have at most {Limits.bytes} bytes." }]
@@ -422,6 +432,17 @@ def readPolicy (input : ByteArray) : Except (Array Issue) Policy :=
     | .error e =>
       let (line, column) := Json.position input e.offset
       .error #[{ kind := .syntax, code := e.code, message := e.message, line, column }]
-    | .ok j => decodePolicy j
+    | .ok j => .ok j
+
+/-- Reads a policy document. -/
+def readPolicy (input : ByteArray) : Except (Array Issue) Policy :=
+  readJson input >>= decodePolicy
+
+/-- Reads an object of strings with the given fields. -/
+def readStrings (allowed required : List String) (input : ByteArray) :
+    Except (Array Issue) (List (String × String)) := do
+  match (Decode.strings allowed required (← readJson input)).run #[] with
+  | (some fields, #[]) => return fields
+  | (_, issues) => throw issues
 
 end ConfigGuard

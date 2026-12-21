@@ -91,6 +91,37 @@ describe("analysis", () => {
   });
 });
 
+describe("iptables import", () => {
+  const send = (request: object) => post("/imports/iptables", JSON.stringify(request));
+
+  it("imports what the engine imports, and the result can be analyzed", async () => {
+    const text = read("fixtures/iptables/docker.rules");
+    const response = await send({
+      text,
+      chain: "FORWARD",
+      inInterface: "docker0",
+      outInterface: "br-7f3a",
+    });
+    expect(response.status).toBe(200);
+    const imported = await response.json();
+    matches("ImportedPolicy", imported);
+    expect(imported).toEqual(JSON.parse(read("fixtures/iptables/expected/docker-between.json")));
+    const analysis = await (await post("/analyses", JSON.stringify(imported.policy))).json();
+    matches("Analysis", analysis);
+    expect(analysis.report.policyDescription).toBe(imported.policy.description);
+  });
+
+  it("explains why rules cannot be imported", async () => {
+    const text = "*filter\n:INPUT DROP [0:0]\n-A INPUT -s example.com -j ACCEPT\nCOMMIT\n";
+    const rules = await expectError(await send({ text }), 422, "invalid_rules");
+    expect(rules).toMatchObject({ issues: [{ code: "invalid_rule", line: 3 }] });
+    await expectError(await send({ text: "", chain: 1 }), 422, "invalid_request");
+    await expectError(await send({}), 422, "invalid_request");
+    await expectError(await post("/imports/iptables", "*filter"), 400, "malformed_document");
+    await expectError(await send({ text: "#".repeat(262_145) }), 413, "document_too_large");
+  });
+});
+
 describe("errors", () => {
   it("rejects malformed and invalid documents", async () => {
     const malformed = await expectError(

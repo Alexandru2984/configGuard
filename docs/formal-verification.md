@@ -1,0 +1,72 @@
+# Formal verification
+
+The analysis engine is written in Lean 4, and its decisions about packets are proved correct with
+respect to the semantics in [policy-semantics.md](policy-semantics.md). This page says exactly what
+is proved, what is only tested, and what is assumed.
+
+## Proved
+
+All theorems are in `core/ConfigGuard`. They hold for every policy and every packet, not for a tested
+range.
+
+| Property | Theorem | File |
+|---|---|---|
+| The evaluator computes exactly the first-match specification | `evaluate_eq_iff` | `Eval.lean` |
+| Every packet gets a decision, and only one | `firstMatch_total`, `firstMatch_deterministic` | `Eval.lean` |
+| If no rule matches, the default action applies | `evaluate_of_no_match` | `Eval.lean` |
+| Ordering by priority keeps all rules and sorts them | `orderByPriority_perm`, `orderByPriority_sorted` | `Policy.lean` |
+| A prefix contains the addresses that agree on its leading bits, and no others | `mem_toInterval_iff_bits` | `IPv4.lean` |
+| Cutting one box out of another is exact | `Box.mem_diff` | `Box.lean` |
+| A reported example packet is well-formed, matches the condition and gets the reported action | `findPacket_found` | `Search.lean` |
+| If no example is reported, every matching packet gets the other action | `findPacket_absent` | `Search.lean` |
+| Skipping rules that cannot match changes nothing | `evaluate_relevant` | `Search.lean` |
+| A rule reported as unused is matched entirely by earlier rules | `covered_yes` | `Prune.lean` |
+| A rule reported as used decides at least one packet | `covered_no` | `Prune.lean` |
+| Removing all unused and redundant rules together changes no decision | `prune_equivalent` | `Prune.lean` |
+
+`findPacket` answers invariants, queries and the zone checks. Its two theorems are what makes
+"holds" and "violated" trustworthy: the first is soundness of counterexamples, the second is
+completeness of the search.
+
+Every bounded computation has a third outcome, *exhausted*. The theorems say nothing about it, and
+the report shows it as inconclusive.
+
+### How it works
+
+A condition is a finite union of five-dimensional boxes, one interval per packet field. The search
+follows the rule list and keeps the exact region of packets that are still undecided, cutting
+matched boxes out of it. No addresses or ports are enumerated, so a `/0` costs as much as a `/32`.
+
+### Axioms
+
+`core/Tests/Axioms.lean` runs with every build. It fails if any theorem of the engine depends on
+something other than Lean's standard axioms `propext`, `Classical.choice` and `Quot.sound`. This
+rules out `sorry`, `native_decide` and axioms added by mistake. The engine imports only Lean's own
+library, not Mathlib.
+
+## Tested, not proved
+
+- **Reading JSON and decoding it into a policy** (`Json.lean`, `Decode.lean`). A mistake here would
+  make the analyzer reason correctly about the wrong policy. There are tests for every rejection
+  code, for boundary values and for hand-computed evaluations.
+- **Turning results into findings** (`Analyze.lean`): which code, class, severity and text belong to
+  a result, and which rules are listed.
+- **JSON output, the web service, storage and the user interface.**
+- **Performance.** The work limit bounds the number of steps, not the time.
+
+The proved functions are tested as well. Random policies are compared with an independent exhaustive
+evaluation: within a cell bounded by the interval ends of all conditions every packet behaves the
+same, so checking one packet per cell is complete. These tests would notice, for example, a wrong
+specification or a compiler error.
+
+## Assumed
+
+- Lean's kernel accepts only valid proofs, and its compiler and runtime execute the definitions
+  faithfully. Proofs are about definitions; the server runs compiled code.
+- GMP, which Lean uses for large numbers, computes correctly. Addresses and ports fit in machine
+  words, so it is rarely involved.
+- The specification describes the firewall you care about. No theorem can establish that.
+
+`core/native/pg.c` and `libpq` are outside of the proofs. They run in the same process, so a memory
+error there could affect anything. The bridge is small, holds no logic and is only used to store and
+read finished reports.

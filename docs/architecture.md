@@ -1,0 +1,72 @@
+# Architecture
+
+```
+browser ── Cloudflare ── tunnel ── nginx (host) ──127.0.0.1── web ── api ── db
+                                                              │      │      └ PostgreSQL
+                                                              │      └ Lean: HTTP, admission, analysis
+                                                              └ nginx: static files, limits, headers
+```
+
+| Component | Responsibility |
+|---|---|
+| `core/ConfigGuard` | The engine: model, proofs, decoder, analysis, JSON output. Pure functions without I/O. |
+| `core/Main.lean` | Command line interface to the engine. |
+| `core/Server`, `core/ServerMain.lean` | REST API, admission control, storage, logs, metrics. |
+| `core/native/pg.c` | Bridge to libpq with two functions: connect and execute. |
+| `web` | React application. |
+| `deploy`, `compose.yaml` | Images, nginx configuration, migrations at startup. |
+| `migrations` | SQL files, applied in order. |
+| `api/openapi.yaml` | The contract between `web`, other clients and the server. |
+
+All interpretation of policies happens in the engine. The web application only checks JSON syntax
+while typing and shows what the API returns.
+
+## Engine
+
+| Module | Content |
+|---|---|
+| `Interval`, `Box` | Exact set operations on products of intervals |
+| `IPv4` | Addresses and prefixes |
+| `Model`, `Eval` | Packets, rules, first-match semantics |
+| `Search` | Bounded search for a packet with a given decision |
+| `Prune` | Unused and redundant rules |
+| `Json`, `Policy`, `Decode` | Strict JSON and the document format |
+| `Analyze`, `Render` | Findings and JSON output |
+
+## Request path
+
+1. nginx in `web` enforces request rate, connection count, size and time limits, and serves the
+   frontend with its security headers.
+2. `Server.Http` adapts Lean's `Std.Http` server. It assigns a request identifier and reads at most
+   256 KiB of body.
+3. `Server.Api` checks route, method and media type, and decodes the policy.
+4. `Server.Gate` admits a limited number of analyses. They run on dedicated threads, so waiting and
+   running analyses do not delay other requests. When the queue is full, the answer is 503.
+5. The engine runs within a fixed work limit and always terminates.
+6. If the client asked for it, `Server.Store` saves the report.
+
+An analysis is not interrupted when its client disconnects. It ends within its work limit, which is
+a few seconds at most.
+
+## Decisions
+
+**HTTP: `Std.Http` from the Lean standard library.** Lithe was considered first, but its production
+setup serves HTTP through a Rust component. `Std.Http` is maintained with Lean, needs no
+dependencies and had no known open security issues when it was chosen (Lean 4.37.1). It is young and
+slower than established servers. nginx in front of it terminates client connections, and a busy
+analyzer is limited by analysis, not by HTTP.
+
+**PostgreSQL: libpq through a small C bridge.** `pg-lean` implements the protocol in Lean but was four
+months old, targeted another Lean version and brought its own TLS stack. libpq is mature and needs
+about 100 lines of bridge code without logic.
+
+**One connection per storage operation.** Saving is rare and connecting takes milliseconds on a
+private network. A pool would add state that can go stale.
+
+**One table.** A report is written once and read as a whole, so it is stored as one JSON value.
+
+**No accounts.** Reports are reached through a random 128-bit identifier. The browser keeps it in the
+URL fragment, which is not sent to servers in page requests.
+
+**A work limit instead of a time limit in the engine.** Counting work makes results
+reproducible: the same policy gives the same report on every machine.

@@ -1,1 +1,70 @@
-# configGuard
+# ConfigGuard
+
+ConfigGuard analyzes firewall policies without touching a network. Given an ordered list of allow and
+deny rules, it
+
+- checks requirements such as "the internet never reaches the database",
+- finds rules that never take effect,
+- answers whether some traffic is allowed, denied or both,
+- points out common risks,
+
+and shows a concrete packet as evidence. The engine is written in [Lean 4](https://lean-lang.org),
+with proofs that its decisions about packets follow the documented semantics.
+
+```console
+$ configguard analyze fixtures/policies/misconfigured.json
+```
+
+```json
+{
+  "code": "contradictory_rule",
+  "severity": "high",
+  "title": "Rule 'deny-vpn' contradicts rule 'allow-vpn'",
+  "evidence": {
+    "packet": { "protocol": "udp", "source": "203.0.113.10", "destination": "10.2.0.5", "destinationPort": 51820 },
+    "action": "allow",
+    "decidedBy": "allow-vpn"
+  }
+}
+```
+
+(One of nine findings, shortened.)
+
+## What the result means
+
+Invariants, queries and unused rules are decided for **every** IPv4 packet, not for a sample. The
+proofs cover the evaluation and the search. They do not cover reading the document, the web service,
+or whether a real firewall was configured the way the document says. Risk findings are judgements.
+
+IPv6, connection state, NAT and importing from firewall products are not supported. Read
+[formal verification](docs/formal-verification.md) and [limitations](docs/limitations.md) before
+relying on a report.
+
+## Run it
+
+```sh
+./deploy/init-secrets.sh
+docker compose up --build --detach --wait
+```
+
+Then open <http://127.0.0.1:18890>. The first build downloads the Lean toolchain and checks all
+proofs. For the command line tool alone, see [development](docs/development.md).
+
+## Status
+
+Version 0.1.0. The service has no user accounts and is meant to run privately or behind access
+control.
+
+## Documentation
+
+| | |
+|---|---|
+| [Policy semantics](docs/policy-semantics.md) | Document format, evaluation, findings, severities |
+| [Formal verification](docs/formal-verification.md) | What is proved, tested and assumed |
+| [Limitations](docs/limitations.md) | What is not modeled, and limits |
+| [Architecture](docs/architecture.md) | Components and decisions |
+| [Threat model](docs/threat-model.md) | Threats, measures, accepted risks |
+| [API](docs/api.md) | REST interface |
+| [Deployment](docs/deployment.md) | Running, publishing, backup, rollback |
+| [Development](docs/development.md) | Building and testing |
+| [Roadmap](docs/roadmap.md) | Ideas |

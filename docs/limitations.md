@@ -1,0 +1,47 @@
+# Limitations
+
+## Model
+
+Not supported in schema version 1:
+
+- IPv6. Documents that contain IPv6 addresses are rejected. A firewall that also filters IPv6 needs a
+  separate review of those rules.
+- Connection state, such as "established" or "related".
+- NAT, routing, network interfaces and traffic direction.
+- ICMP types and codes, TCP flags, fragments, and protocols other than TCP, UDP and ICMP by name.
+- Host names, users, applications and schedules.
+- Import from firewall products. Policies are written in the ConfigGuard format, and a mistake made
+  while translating is not detected.
+
+## Meaning of a report
+
+- A report is about the document, not about a device or a network.
+- "Holds" means that the invariant holds for every packet of the model, given the evaluation order
+  defined in [policy-semantics.md](policy-semantics.md).
+- Risk checks cover common mistakes only. A report without findings is not a security certification.
+
+## Size and work
+
+| Limit | Value |
+|---|---|
+| Document | 262,144 bytes |
+| Nesting | 16 levels |
+| Keys per object | 64 |
+| Rules, zones, invariants, queries | 1000, 64, 64, 32 |
+| Entries in one address or port list | 64 |
+| Combinations (protocols × sources × destinations × ports) per condition | 1024 |
+| Combinations of all rules together | 4096 |
+| Work per analysis | 4,000,000 units |
+
+A unit is roughly one operation on one box. Measured on the development server (10 virtual CPUs,
+shared with other services, one run each): a policy with 1000 random rules needed 1.6 million units
+and 0.9 seconds. Constructed worst cases reach the limit after 3 to 4 seconds. Whether a policy
+reaches the limit depends more on how its rules overlap than on their number.
+
+## Service
+
+- `Std.Http` is a young HTTP implementation and must stay behind a reverse proxy.
+- An analysis cannot be interrupted once it runs; it ends within its work limit.
+- Rate limits are per address. Clients behind the same address share them.
+- Saved reports have no access control beyond the secrecy of their link.
+- The API image is built for x86-64 only.

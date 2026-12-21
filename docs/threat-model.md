@@ -1,0 +1,50 @@
+# Threat model
+
+## What is protected
+
+1. **Policies and reports.** They describe internal networks and their weaknesses.
+2. **The correctness of reports.** A wrong "holds" is worse than no answer.
+3. **Availability**, of this service and of the other applications on the same host.
+4. **The host and its other applications**, if this application is compromised.
+
+## Who is trusted
+
+| Party | Trust |
+|---|---|
+| Anyone who sends a request | None |
+| The holder of a report link | May read and delete that report |
+| Cloudflare | Terminates TLS and can read all traffic, including policies |
+| The operator and the host | Full |
+
+## Threats and measures
+
+| Threat | Measure | Checked by |
+|---|---|---|
+| Large, deep or malformed documents | Limits on bytes, nesting, keys, list sizes and boxes; rejected before analysis | `core/Tests/Decoding.lean`, `Limits.lean`, contract tests |
+| Policies built to be expensive | Work limit in the engine; limited concurrency and queue; container CPU and memory limits | `Limits.lean`, load test in `web/api-tests` |
+| Floods and slow clients | nginx rate and connection limits per address; header, body and write timeouts | proxy tests, contract tests |
+| Wrong conclusions from exhausted analyses | Separate "inconclusive" outcome, required by the theorems | proofs, `Limits.lean` |
+| Script injection through names in a policy | React escapes text; no HTML is built from data; strict content security policy without `unsafe-inline` | component and browser tests |
+| SQL injection | Parameters only; no SQL is built from input | contract tests |
+| Commands, requests or scans triggered by a policy | The engine is pure code. The API starts no processes and makes no connections except to its database, and its container has no route to the internet | architecture, network check in staging |
+| Guessing report links | 128 random bits from the operating system; unknown and expired reports look the same; rate limits | contract tests |
+| Leaking report links | The identifier is in the URL fragment, never in a page request; `Referrer-Policy: no-referrer`; not logged | browser tests, `deploy/check-logs.sh` |
+| Requests from other sites | No CORS; `application/json` required, which forces a preflight; no cookies or other ambient authority | contract tests |
+| Private data in logs | Only route templates, status and timing are logged | `deploy/check-logs.sh` |
+| Request smuggling between nginx and the API | nginx builds its own requests; the API rejects ambiguous framing | contract tests |
+| Exposure of metrics or the database | Neither is routed or published | proxy tests, Compose file |
+| Compromise of a container | Not root, no capabilities, `no-new-privileges`, read-only file system, resource limits, separate networks, application role without DDL rights | staging inspection |
+| Compromised dependencies | Lock file, no install scripts, images and actions pinned by digest, Lean pinned by checksum; the engine has no dependencies besides Lean | CI |
+
+## Accepted risks
+
+- **No accounts.** Anyone who can reach the service can use it. Until there is a reason to open it, it
+  should stay behind access control at the proxy.
+- **Report links are bearer secrets.** Browser history and synchronization can contain them.
+- **Database backups can outlive reports.** `deploy/backup.sh` removes backups after two days, but
+  copies made elsewhere are the operator's responsibility.
+- **A young HTTP server.** `Std.Http` has had less review than nginx, which is the only thing that
+  should connect to it.
+- **C code in the API process.** `core/native/pg.c` and `libpq` are memory-unsafe. Their input is
+  data produced by the engine and answers of the private database.
+- **Traffic inside the Docker networks is not encrypted.** It does not leave the host.

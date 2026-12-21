@@ -1,0 +1,63 @@
+# Development
+
+## Tools
+
+- [elan](https://github.com/leanprover/elan); it installs the Lean version in `core/lean-toolchain`
+- A C compiler and libpq with headers (`gcc libpq-dev` on Debian and Ubuntu, x86-64)
+- Node.js 24
+- Docker with Compose, for the database and the complete stack
+
+## Engine and server
+
+Run `lake` inside `core`, so that elan finds the toolchain.
+
+```sh
+cd core
+lake build configguard
+.lake/build/bin/configguard analyze ../fixtures/policies/misconfigured.json
+./test.sh                                    # build, axiom audit, all suites
+.lake/build/bin/tests json golden            # some suites
+.lake/build/bin/tests --update golden        # rewrite expected reports; review the diff
+```
+
+`configguard analyze` exits with 0 if all invariants hold and the analysis is complete, 1 if not, and
+2 if the policy is rejected.
+
+```sh
+lake build configguard-server
+CONFIGGUARD_PORT=8080 .lake/build/bin/configguard-server      # without storage
+```
+
+## Web interface
+
+```sh
+cd web
+npm ci
+npm run dev          # proxies /api to CONFIGGUARD_URL, default http://127.0.0.1:8080
+npm run lint && npm run typecheck && npm test && npm run build
+```
+
+## Tests
+
+| Suite | Command | Needs |
+|---|---|---|
+| Proofs, axioms, engine | `core/test.sh` | elan |
+| Components and helpers | `npm test` in `web` | |
+| API contract, abuse, load | `npm run test:api` in `web` | a server; `CONFIGGUARD_URL`, and `CONFIGGUARD_STORAGE=true` if it saves reports |
+| Browser, accessibility, proxy | `npm run test:e2e` in `web` | the Compose stack; `npx playwright install --only-shell chromium` |
+| Log privacy | `deploy/check-logs.sh` | the stack, after the browser tests |
+| Backup and restore | `deploy/test-restore.sh` | the stack; replaces its data |
+
+The contract tests need direct access to the API, because the proxy limits requests per address. The
+address of its container works from the same host; see the metrics example in
+[deployment.md](deployment.md#operation).
+
+## Rules for changes
+
+- Semantics change in this order: `docs/policy-semantics.md`, definitions, proofs, tests, fixtures.
+- Do not use `sorry`, `axiom`, `native_decide` or `unsafe` in `core/ConfigGuard`. The axiom audit
+  fails the build for the first three.
+- A new finding needs a code in `Analyze.lean`, a row in the semantics document, a fixture that shows
+  it, and a label in `web/src/lib/labels.ts` if it adds a class.
+- A changed response changes `api/openapi.yaml` and `web/src/api/types.ts` in the same commit.
+- Applied migrations are never edited. Add a new file.

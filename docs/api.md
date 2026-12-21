@@ -1,0 +1,62 @@
+# API
+
+The contract is [`api/openapi.yaml`](../api/openapi.yaml). The tests in `web/api-tests` check a
+running server against it. This page covers what a schema cannot say.
+
+Base path: `/api/v1`
+
+| Method and path | Purpose |
+|---|---|
+| `GET /health` | Whether the service and its storage work |
+| `GET /version` | Engine version, limits, storage settings |
+| `POST /policies/validate` | Check a document without analyzing it |
+| `POST /analyses` | Analyze a policy |
+| `POST /analyses?store=true` | Analyze and save the report |
+| `GET /analyses/{id}` | Read a saved report |
+| `GET /analyses/{id}/findings` | Read only its findings |
+| `DELETE /analyses/{id}` | Delete a saved report |
+
+The request body is the policy document itself, sent as `application/json`.
+
+```sh
+curl -H 'Content-Type: application/json' --data-binary @fixtures/policies/misconfigured.json \
+    http://127.0.0.1:18890/api/v1/analyses
+```
+
+## Behavior
+
+- Analyses are synchronous. An analysis takes milliseconds for typical policies and a few seconds at
+  most, plus time in the queue.
+- An invalid policy is a successful *validation* (`200` with `valid: false`) but a failed *analysis*
+  (`400` or `422`).
+- `200` from `POST /analyses` does not mean that the policy is fine. Check `complete`, the status of
+  the invariants, and the findings.
+- The identifier of a saved report is the only protection it has. Treat it like a password.
+- Responses are never cacheable. There are no CORS headers, so pages of other origins cannot use the
+  API from a browser.
+
+## Errors
+
+```json
+{ "error": { "code": "invalid_policy", "message": "…", "requestId": "…", "issues": [] } }
+```
+
+`issues` lists problems in the document with a JSON Pointer or a line and column, at most 50.
+`requestId` is also in the `X-Request-Id` header and in the server log.
+
+| Status | Codes | What to do |
+|---|---|---|
+| 400 | `malformed_document`, `incomplete_document`, `invalid_parameter` | Fix the request |
+| 404 | `not_found`, `analysis_not_found` | Expired, deleted and unknown reports look the same |
+| 405 | `method_not_allowed` | See the `Allow` header |
+| 408 | none; the response has no content | The document did not arrive in time |
+| 409 | `storage_disabled` | Analyze without saving |
+| 413 | `document_too_large` | At most 262,144 bytes |
+| 415 | `unsupported_media_type` | Send `application/json` |
+| 422 | `invalid_policy` | Fix the policy |
+| 429 | `rate_limited` | Wait; sent by the proxy |
+| 500 | `internal_error` | Report it with the `requestId` |
+| 503 | `busy`, `storage_unavailable`, `storage_full`, `unavailable` | Try again later |
+
+Limits per client address in the supplied proxy configuration: 20 analyses per minute with bursts of
+10, and 5 other requests per second with bursts of 20.

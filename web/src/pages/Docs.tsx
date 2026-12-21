@@ -45,7 +45,7 @@ export function Docs() {
         their own rules.
       </p>
       <h2>The document</h2>
-      <pre className="overflow-x-auto rounded-lg border border-line bg-panel p-4 font-mono text-[13px] leading-relaxed">
+      <pre className="whitespace-pre-wrap break-words rounded-lg border border-line bg-panel p-4 font-mono text-[13px] leading-relaxed">
         {example}
       </pre>
       <Table

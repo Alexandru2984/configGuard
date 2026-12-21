@@ -105,7 +105,7 @@ export default function Editor({ ref, initialText, onChange }: Props) {
           syntaxHighlighting(highlight),
           theme,
           EditorView.lineWrapping,
-          EditorView.contentAttributes.of({ "aria-label": "Policy document" }),
+          EditorView.contentAttributes.of({ "aria-label": "Policy document", tabindex: "0" }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) changed.current(update.state.doc.toString());
           }),

@@ -218,10 +218,94 @@ theorem search_absent (h : (search default target fuel r rules).2 = .absent)
 
 end
 
+/-- Whether two interval lists have a value in common. -/
+def unionsMeet (is js : List Interval) : Bool :=
+  is.any fun i => js.any fun j => (i.inter j).nonempty
+
+theorem unionsMeet_of_mem {is js : List Interval} {x : Nat} (hi : ∃ i ∈ is, x ∈ i)
+    (hj : ∃ j ∈ js, x ∈ j) : unionsMeet is js = true := by
+  obtain ⟨i, hi, hxi⟩ := hi
+  obtain ⟨j, hj, hxj⟩ := hj
+  simp only [unionsMeet, List.any_eq_true]
+  exact ⟨i, hi, j, hj, Interval.nonempty_of_mem (Interval.mem_inter.mpr ⟨hxi, hxj⟩)⟩
+
+namespace Matcher
+
+/-- Whether some packet might satisfy both conditions. -/
+def meets (m n : Matcher) : Bool :=
+  unionsMeet m.protocols n.protocols && unionsMeet m.source n.source &&
+    unionsMeet m.destination n.destination && unionsMeet m.sourcePorts n.sourcePorts &&
+    unionsMeet m.destinationPorts n.destinationPorts
+
+theorem meets_of_matches {m n : Matcher} {p : Packet} (hm : m.Matches p) (hn : n.Matches p) :
+    m.meets n = true := by
+  simp only [meets, Bool.and_eq_true]
+  exact ⟨⟨⟨⟨unionsMeet_of_mem hm.protocol hn.protocol, unionsMeet_of_mem hm.source hn.source⟩,
+    unionsMeet_of_mem hm.destination hn.destination⟩,
+    unionsMeet_of_mem hm.sourcePort hn.sourcePort⟩,
+    unionsMeet_of_mem hm.destinationPort hn.destinationPort⟩
+
+/-- Fuel for evaluating `meets`. Comparing two intervals is much cheaper than cutting a box. -/
+def meetsCost (m n : Matcher) : Nat :=
+  1 + (m.source.length * n.source.length + m.destination.length * n.destination.length +
+    m.sourcePorts.length * n.sourcePorts.length +
+    m.destinationPorts.length * n.destinationPorts.length) / 16
+
+/-- The rules that can match packets satisfying `m`. In large policies these are few. -/
+def relevant (m : Matcher) (rules : List Rule) : List Rule :=
+  rules.filter fun r => m.meets r.matcher
+
+/-- Fuel for evaluating `relevant`. -/
+def relevantCost (m : Matcher) (rules : List Rule) : Nat :=
+  rules.foldl (fun n r => n + m.meetsCost r.matcher) 0
+
+theorem relevant_no_match {m : Matcher} {rules : List Rule} {p : Packet} (hm : m.Matches p) :
+    (∀ r ∈ m.relevant rules, ¬ r.matcher.Matches p) ↔ ∀ r ∈ rules, ¬ r.matcher.Matches p := by
+  simp only [relevant, List.mem_filter]
+  constructor
+  · exact fun h r hr hp => h r ⟨hr, meets_of_matches hm hp⟩ hp
+  · exact fun h r hr => h r hr.1
+
+/-- Irrelevant rules do not influence the packets that satisfy `m`. -/
+theorem evaluate_relevant {m : Matcher} {default : Action} {rules : List Rule} {p : Packet}
+    (hm : m.Matches p) : evaluate default (m.relevant rules) p = evaluate default rules p := by
+  induction rules with
+  | nil => rfl
+  | cons r rules ih =>
+    by_cases hr : r.matcher.Matches p
+    · simp only [relevant, List.filter_cons, meets_of_matches hm hr, ite_true]
+      rw [evaluate_cons_of_matches hr, evaluate_cons_of_matches hr]
+    · rw [evaluate_cons_of_not_matches hr, ← ih]
+      simp only [relevant, List.filter_cons]
+      split
+      · rw [evaluate_cons_of_not_matches hr]
+      · rfl
+
+end Matcher
+
+/-- The well-formed packets that satisfy `m` and no rule of `before`. -/
+def undecided (fuel : Nat) (before : List Rule) (m : Matcher) : Nat × Option Region :=
+  let cost := m.relevantCost before
+  if fuel < cost then (fuel, none)
+  else m.region.diffRules (fuel - cost) (m.relevant before)
+
+theorem mem_undecided {fuel : Nat} {before : List Rule} {m : Matcher} {s : Region} {p : Packet}
+    (h : (undecided fuel before m).2 = some s) :
+    s.Mem p.toPoint ↔
+      (p.WellFormed ∧ m.Matches p) ∧ ∀ q ∈ before, ¬ q.matcher.Matches p := by
+  unfold undecided at h
+  simp only at h
+  split at h
+  · contradiction
+  · rw [Region.mem_diffRules h, Matcher.mem_region]
+    exact and_congr_right fun hm => Matcher.relevant_no_match hm.2
+
 /-- Looks for a well-formed packet that satisfies `m` and gets the action `target`. -/
 def findPacket (default target : Action) (rules : List Rule) (m : Matcher) (fuel : Nat) :
     Nat × Search :=
-  search default target fuel m.region rules
+  let cost := m.relevantCost rules
+  if fuel < cost then (fuel, .exhausted)
+  else search default target (fuel - cost) m.region (m.relevant rules)
 
 section
 variable {default target : Action} {rules : List Rule} {m : Matcher} {fuel : Nat}
@@ -230,16 +314,25 @@ variable {default target : Action} {rules : List Rule} {m : Matcher} {fuel : Nat
 theorem findPacket_found {p : Packet}
     (h : (findPacket default target rules m fuel).2 = .found p) :
     p.WellFormed ∧ m.Matches p ∧ FirstMatch default rules p target := by
-  have := search_found h
-  have hm := Matcher.mem_region.mp this.1
-  exact ⟨hm.1, hm.2, evaluate_eq_iff.mp this.2⟩
+  unfold findPacket at h
+  simp only at h
+  split at h
+  · contradiction
+  · have := search_found h
+    have hm := Matcher.mem_region.mp this.1
+    exact ⟨hm.1, hm.2, evaluate_eq_iff.mp (Matcher.evaluate_relevant hm.2 ▸ this.2)⟩
 
 /-- Isolation: `absent` means that every matching packet gets the opposite action. -/
 theorem findPacket_absent (h : (findPacket default target rules m fuel).2 = .absent)
     {p : Packet} (hw : p.WellFormed) (hm : m.Matches p) :
     FirstMatch default rules p target.opposite := by
-  have := search_absent h (Matcher.mem_region.mpr ⟨hw, hm⟩)
-  exact evaluate_eq_iff.mp (Action.ne_iff_eq_opposite.mp this)
+  unfold findPacket at h
+  simp only at h
+  split at h
+  · contradiction
+  · have := search_absent h (Matcher.mem_region.mpr ⟨hw, hm⟩)
+    rw [Matcher.evaluate_relevant hm] at this
+    exact evaluate_eq_iff.mp (Action.ne_iff_eq_opposite.mp this)
 
 end
 

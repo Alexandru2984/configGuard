@@ -226,21 +226,33 @@ theorem mem_diffBox {r : Region} {c : Box} {p : Point} :
     obtain ⟨d, hd, hm⟩ := Box.mem_diff.mpr ⟨h1, h2⟩
     exact ⟨d, ⟨b, hb, hd⟩, hm⟩
 
-/-- Some point of the region, or `none` when it is empty. -/
+/--
+Some point of the region, or `none` when it is empty. Boxes with a preferred value in the second
+dimension (the source address) are tried first, only to make the point easier to read.
+-/
 def point? (r : Region) (prefs : List (List Nat) := []) : Option Point :=
-  (r.find? Box.nonempty).map (Box.sample prefs)
+  let candidates := r.filter Box.nonempty
+  let familiar (b : Box) : Bool :=
+    (prefs.getD 1 []).any fun x => decide (x ∈ b.getD 1 ⟨1, 0⟩)
+  ((candidates.find? familiar).or candidates.head?).map (Box.sample prefs)
 
 theorem point?_mem {r : Region} {prefs : List (List Nat)} {p : Point}
     (h : r.point? prefs = some p) : r.Mem p := by
-  simp only [point?, Option.map_eq_some_iff] at h
+  simp only [point?, Option.map_eq_some_iff, Option.or_eq_some_iff] at h
   obtain ⟨b, hb, rfl⟩ := h
-  exact ⟨b, List.mem_of_find?_eq_some hb, Box.sample_mem (List.find?_some hb) _⟩
+  have hb : b ∈ r.filter Box.nonempty := by
+    rcases hb with hb | ⟨_, hb⟩
+    · exact List.mem_of_find?_eq_some hb
+    · exact List.mem_of_head? hb
+  have := List.mem_filter.mp hb
+  exact ⟨b, this.1, Box.sample_mem this.2 _⟩
 
 theorem not_mem_of_point?_none {r : Region} {prefs : List (List Nat)}
     (h : r.point? prefs = none) (p : Point) : ¬ r.Mem p := by
-  simp only [point?, Option.map_eq_none_iff, List.find?_eq_none] at h
+  simp only [point?, Option.map_eq_none_iff, Option.or_eq_none_iff, List.head?_eq_none_iff] at h
   rintro ⟨b, hb, hm⟩
-  exact h b hb (Box.nonempty_of_mem hm)
+  have : b ∈ r.filter Box.nonempty := List.mem_filter.mpr ⟨hb, Box.nonempty_of_mem hm⟩
+  simp [h.2] at this
 
 end Region
 

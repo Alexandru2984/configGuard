@@ -38,7 +38,7 @@ deriving Repr, DecidableEq, Inhabited
 
 /-- Whether `before` matches every well-formed packet that `m` matches. -/
 def covered (fuel : Nat) (before : List Rule) (m : Matcher) : Nat × Answer :=
-  match m.region.diffRules fuel before with
+  match undecided fuel before m with
   | (fuel, none) => (fuel, .unknown)
   | (fuel, some rest) =>
     match rest.packet? with
@@ -58,8 +58,8 @@ theorem covered_yes {fuel : Nat} {before : List Rule} {m : Matcher}
     · rename_i hn
       apply Classical.byContradiction
       intro hc
-      exact Region.packet?_absent hn _ ((Region.mem_diffRules (by rw [heq])).mpr
-        ⟨Matcher.mem_region.mpr ⟨hw, hm⟩, fun q hq hqm => hc ⟨q, hq, hqm⟩⟩)
+      exact Region.packet?_absent hn _ ((mem_undecided (by rw [heq])).mpr
+        ⟨⟨hw, hm⟩, fun q hq hqm => hc ⟨q, hq, hqm⟩⟩)
     · contradiction
     · contradiction
 
@@ -74,21 +74,23 @@ theorem covered_no {fuel : Nat} {before : List Rule} {m : Matcher}
     split at h
     · contradiction
     · rename_i p hp
-      have hr := (Region.mem_diffRules (by rw [heq])).mp (Region.packet?_found hp)
-      have hm := Matcher.mem_region.mp hr.1
-      exact ⟨p, hm.1, hm.2, hr.2⟩
+      have hr := (mem_undecided (by rw [heq])).mp (Region.packet?_found hp)
+      exact ⟨p, hr.1.1, hr.1.2, hr.2⟩
     · contradiction
 
 /-- Whether the policy decides every packet the same way without `r`. -/
 def removable (default : Action) (fuel : Nat) (before : List Rule) (r : Rule)
     (after : List Rule) : Nat × Answer :=
-  match r.matcher.region.diffRules fuel before with
+  match undecided fuel before r.matcher with
   | (fuel, none) => (fuel, .unknown)
   | (fuel, some decided) =>
-    match search default r.action.opposite fuel decided after with
-    | (fuel, .absent) => (fuel, .yes)
-    | (fuel, .found _) => (fuel, .no)
-    | (fuel, .exhausted) => (fuel, .unknown)
+    let cost := r.matcher.relevantCost after
+    if fuel < cost then (fuel, .unknown)
+    else
+      match search default r.action.opposite (fuel - cost) decided (r.matcher.relevant after) with
+      | (fuel, .absent) => (fuel, .yes)
+      | (fuel, .found _) => (fuel, .no)
+      | (fuel, .exhausted) => (fuel, .unknown)
 
 theorem removable_yes {default : Action} {fuel : Nat} {before after : List Rule} {r : Rule}
     (h : (removable default fuel before r after).2 = .yes) {p : Packet} (hw : p.WellFormed) :
@@ -97,17 +99,20 @@ theorem removable_yes {default : Action} {fuel : Nat} {before after : List Rule}
   split at h
   · contradiction
   · rename_i decided heq
+    simp only at h
     split at h
-    · rename_i hs
-      refine evaluate_remove fun hb hr => ?_
-      have hd := (Region.mem_diffRules (by rw [heq])).mpr
-        ⟨Matcher.mem_region.mpr ⟨hw, hr⟩, hb⟩
-      have := search_absent (by rw [hs]) hd
-      simpa [Action.opposite] using (by
-        cases ha : r.action <;> cases he : evaluate default after p <;>
-          simp_all [Action.opposite] : evaluate default after p = r.action)
     · contradiction
-    · contradiction
+    · split at h
+      · rename_i hs
+        refine evaluate_remove fun hb hr => ?_
+        have hd := (mem_undecided (by rw [heq])).mpr ⟨⟨hw, hr⟩, hb⟩
+        have := search_absent (by rw [hs]) hd
+        rw [Matcher.evaluate_relevant hr] at this
+        have := Action.ne_iff_eq_opposite.mp this
+        rw [this]
+        cases r.action <;> rfl
+      · contradiction
+      · contradiction
 
 /-- The outcome of a pruning pass. -/
 structure Pruned where

@@ -2,7 +2,10 @@
 # Replaces the contents of the database with a dump: deploy/restore.sh backups/FILE.dump
 # The restore is one transaction, so a failure leaves the current data in place.
 set -eu
-[ $# -eq 1 ] && [ -r "$1" ] || { echo "usage: $0 FILE.dump" >&2; exit 2; }
+if [ $# -ne 1 ] || [ ! -r "$1" ]; then
+    echo "usage: $0 FILE.dump" >&2
+    exit 2
+fi
 file="$(realpath "$1")"
 cd "$(dirname "$0")/.."
 docker compose stop api

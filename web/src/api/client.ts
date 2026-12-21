@@ -1,0 +1,87 @@
+import type { Analysis, Issue, Version } from "./types";
+
+/** Longer than the server needs for a full queue of worst-case analyses. */
+const TIMEOUT_MS = 60_000;
+
+/** A failed request, with a message that can be shown to the user. */
+export class ApiError extends Error {
+  readonly code: string;
+  readonly issues: Issue[];
+  readonly requestId: string | null;
+
+  constructor(
+    code: string,
+    message: string,
+    issues: Issue[] = [],
+    requestId: string | null = null,
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.issues = issues;
+    this.requestId = requestId;
+  }
+}
+
+interface ErrorBody {
+  error: { code: string; message: string; requestId: string; issues?: Issue[] };
+}
+
+function isErrorBody(body: unknown): body is ErrorBody {
+  if (typeof body !== "object" || body === null || !("error" in body)) return false;
+  const { error } = body;
+  return typeof error === "object" && error !== null && "code" in error && "message" in error;
+}
+
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+  let response: Response;
+  let text: string;
+  try {
+    response = await fetch(`/api/v1${path}`, { ...init, signal });
+    text = await response.text();
+  } catch (error) {
+    if (init.signal?.aborted) throw error;
+    if (timeout.aborted) {
+      throw new ApiError("timeout", "The server did not answer within a minute. Try again later.");
+    }
+    throw new ApiError("network", "The server cannot be reached. Check your connection.");
+  }
+  if (response.status === 204) return undefined as T;
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    body = undefined;
+  }
+  if (response.ok && body !== undefined) return body as T;
+  if (isErrorBody(body)) {
+    const { code, message, issues, requestId } = body.error;
+    throw new ApiError(code, message, issues, requestId);
+  }
+  // Answers of the reverse proxy.
+  throw new ApiError("unavailable", `The server cannot process the request (${response.status}).`);
+}
+
+/** `text` is sent exactly as written, so positions in errors refer to it. */
+export function analyze(text: string, store: boolean, signal: AbortSignal): Promise<Analysis> {
+  return request(store ? "/analyses?store=true" : "/analyses", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: text,
+    signal,
+  });
+}
+
+export function getAnalysis(id: string, signal: AbortSignal): Promise<Analysis> {
+  return request(`/analyses/${id}`, { signal });
+}
+
+export function deleteAnalysis(id: string): Promise<void> {
+  return request(`/analyses/${id}`, { method: "DELETE" });
+}
+
+export function getVersion(signal: AbortSignal): Promise<Version> {
+  return request("/version", { signal });
+}

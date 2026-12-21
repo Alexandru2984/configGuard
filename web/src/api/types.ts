@@ -1,0 +1,102 @@
+/** Responses of the API. `api/openapi.yaml` is the contract; `api-tests` checks the server against it. */
+
+export type Action = "allow" | "deny";
+export type Severity = "info" | "low" | "medium" | "high" | "critical";
+export type FindingClass = "violation" | "defect" | "risk" | "observation";
+export type RuleStatus = "effective" | "unreachable" | "redundant" | "inconclusive";
+
+export interface Packet {
+  protocol: string;
+  source: string;
+  sourcePort: number | null;
+  destination: string;
+  destinationPort: number | null;
+}
+
+export interface Evidence {
+  packet: Packet;
+  action: Action;
+  /** `null` when the default action decides. */
+  decidedBy: string | null;
+}
+
+export interface Finding {
+  code: string;
+  class: FindingClass;
+  severity: Severity;
+  title: string;
+  explanation: string;
+  remediation: string;
+  rules: string[];
+  subject: string | null;
+  evidence: Evidence | null;
+}
+
+export interface InvariantResult {
+  id: string;
+  description: string;
+  expect: Action;
+  severity: Severity;
+  status: "holds" | "violated" | "inconclusive";
+  evidence: Evidence | null;
+}
+
+export interface QueryResult {
+  id: string;
+  description: string;
+  result: "allowed" | "denied" | "mixed" | "inconclusive";
+  allowedExample: Packet | null;
+  deniedExample: Packet | null;
+}
+
+export interface RuleResult {
+  id: string;
+  description: string;
+  action: Action;
+  status: RuleStatus;
+}
+
+export interface Report {
+  engineVersion: string;
+  schemaVersion: number;
+  policyName: string;
+  defaultAction: Action;
+  complete: boolean;
+  inconclusive: string[];
+  findings: Finding[];
+  invariants: InvariantResult[];
+  queries: QueryResult[];
+  rules: RuleResult[];
+  work: { used: number; limit: number };
+}
+
+export interface Analysis {
+  id: string | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+  report: Report;
+}
+
+export interface Issue {
+  kind: "syntax" | "schema" | "semantic";
+  code: string;
+  message: string;
+  path: string;
+  line: number | null;
+  column: number | null;
+}
+
+export interface Version {
+  engineVersion: string;
+  schemaVersion: number;
+  lean: string;
+  limits: {
+    documentBytes: number;
+    rules: number;
+    zones: number;
+    invariants: number;
+    queries: number;
+    work: number;
+  };
+  storage: { enabled: boolean; retentionHours: number | null };
+}

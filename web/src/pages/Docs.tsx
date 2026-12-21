@@ -1,0 +1,190 @@
+import type { ReactNode } from "react";
+import { Prose } from "../components/Prose";
+import { SeverityTag } from "../components/SeverityTag";
+import { useVersion } from "../lib/useVersion";
+
+const example = `{
+  "schemaVersion": 1,
+  "name": "Example",
+  "defaultAction": "deny",
+  "zones": [
+    { "name": "internet", "trust": "untrusted", "addresses": "0.0.0.0/0" },
+    { "name": "db", "trust": "trusted", "addresses": ["10.0.3.0/24"] }
+  ],
+  "rules": [
+    {
+      "id": "allow-app",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "10.0.2.0/24",
+      "destination": "zone:db",
+      "destinationPorts": [5432]
+    }
+  ],
+  "invariants": [
+    {
+      "id": "db-is-private",
+      "protocol": "any",
+      "source": "192.168.0.0/16",
+      "destination": "zone:db",
+      "expect": "deny",
+      "severity": "critical"
+    }
+  ]
+}`;
+
+export function Docs() {
+  const version = useVersion();
+  return (
+    <Prose title="Documentation">
+      <h2>How a policy is evaluated</h2>
+      <p>
+        Rules are tried in order. The first rule that matches a packet decides whether it is allowed
+        or denied, and later rules are not looked at. If no rule matches, the default action
+        applies. Each packet is judged on its own: there is no connection state, so replies need
+        their own rules.
+      </p>
+      <h2>The document</h2>
+      <pre className="overflow-x-auto rounded-lg border border-line bg-panel p-4 font-mono text-[13px] leading-relaxed">
+        {example}
+      </pre>
+      <Table
+        caption="Fields"
+        head={["Field", "Meaning"]}
+        rows={[
+          [
+            <code key="k">protocol</code>,
+            <>
+              <code>any</code>, <code>tcp</code>, <code>udp</code> or <code>icmp</code>, or a list.
+            </>,
+          ],
+          [
+            <code key="k">source, destination</code>,
+            <>
+              <code>any</code>, an address, a prefix such as <code>10.0.0.0/8</code>, a range such
+              as <code>10.0.0.1-10.0.0.9</code>, or <code>zone:NAME</code>. One value or a list.
+            </>,
+          ],
+          [
+            <code key="k">sourcePorts, destinationPorts</code>,
+            <>
+              A port, a range such as <code>"8000-8010"</code>, or a list. Only with{" "}
+              <code>tcp</code> and <code>udp</code>. All ports if omitted.
+            </>,
+          ],
+          [
+            <code key="k">priority</code>,
+            "Optional number. If rules have priorities, all of them must, and the smallest number is tried first. Otherwise the order of the list counts.",
+          ],
+          [
+            <code key="k">zones</code>,
+            "Named address sets. The trust level (untrusted, restricted or trusted) is only used to look for risks.",
+          ],
+          [
+            <code key="k">invariants</code>,
+            <>
+              Traffic that must always get the action in <code>expect</code>. The severity is yours
+              to choose; the default is high.
+            </>,
+          ],
+          [
+            <code key="k">queries</code>,
+            "Traffic you want to know about. The answer is allowed, denied or both.",
+          ],
+        ]}
+      />
+      <p>
+        Unknown fields, repeated keys, prefixes with host bits set and IPv6 addresses are rejected
+        rather than guessed at.
+      </p>
+      <h2>Findings</h2>
+      <Table
+        caption="Categories of findings"
+        head={["Category", "Meaning"]}
+        rows={[
+          ["Violated invariants", "The policy breaks a requirement that you declared. Certain."],
+          [
+            "Rules that never take effect",
+            "Earlier rules match everything the rule matches. Certain; whether it matters depends on what you intended.",
+          ],
+          ["Possible risks", "Allowed traffic that is often a mistake. A judgement, not a proof."],
+          ["Observations", "Facts such as redundant rules that need no action."],
+        ]}
+      />
+      <Table
+        caption="Severities"
+        head={["Severity", "Used for"]}
+        rows={[
+          [
+            <SeverityTag key="s" severity="critical" />,
+            "Only invariants that you declared critical yourself.",
+          ],
+          [
+            <SeverityTag key="s" severity="high" />,
+            "Invariants by default. Deny rules without effect whose traffic is allowed. Sensitive services open to untrusted zones. Rules that allow everything.",
+          ],
+          [
+            <SeverityTag key="s" severity="medium" />,
+            "Allow rules without effect whose traffic is denied. Untrusted zones that reach trusted ones. Allow as the default action.",
+          ],
+          [
+            <SeverityTag key="s" severity="low" />,
+            "Duplicate and unreachable rules that change nothing.",
+          ],
+          [<SeverityTag key="s" severity="info" />, "Observations."],
+        ]}
+      />
+      <h2>Limits</h2>
+      {version ? (
+        <p>
+          A document has at most {version.limits.documentBytes / 1024} KiB, {version.limits.rules}{" "}
+          rules, {version.limits.zones} zones, {version.limits.invariants} invariants and{" "}
+          {version.limits.queries} queries. Every analysis has the same work limit. If it is
+          reached, the report is marked incomplete and lists the checks without an answer.
+        </p>
+      ) : (
+        <p>The limits of this server are not available at the moment.</p>
+      )}
+      <h2>What the result does not cover</h2>
+      <ul>
+        <li>
+          IPv6, connection state, NAT, network interfaces, ICMP types and application protocols.
+        </li>
+        <li>Whether the firewall was configured the way the document says.</li>
+        <li>Risks that no invariant describes and no check looks for.</li>
+      </ul>
+    </Prose>
+  );
+}
+
+function Table({ caption, head, rows }: { caption: string; head: string[]; rows: ReactNode[][] }) {
+  return (
+    <div className="overflow-x-auto rounded-lg border border-line bg-panel">
+      <table className="w-full text-left text-[15px]">
+        <caption className="sr-only">{caption}</caption>
+        <thead className="border-b border-line text-sm text-soft">
+          <tr>
+            {head.map((h) => (
+              <th key={h} scope="col" className="px-4 py-2 font-semibold">
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((cells, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: The rows are constant.
+            <tr key={i} className="border-b border-line align-baseline last:border-0">
+              {cells.map((cell, j) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: The cells are constant.
+                <td key={j} className="px-4 py-2.5 first:w-1/3">
+                  {cell}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

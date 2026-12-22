@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "name": "Dual-stack web server",
+  "description": "SSH was restricted for IPv4 and forgotten for IPv6.",
+  "families": ["ipv4", "ipv6"],
+  "defaultAction": "deny",
+  "zones": [
+    { "name": "internet", "trust": "untrusted", "addresses": "any" },
+    { "name": "servers", "trust": "restricted", "addresses": ["198.51.100.0/28", "2001:db8:1::/64"] },
+    { "name": "office", "trust": "trusted", "addresses": ["203.0.113.64/27", "2001:db8:2::/48"] }
+  ],
+  "rules": [
+    {
+      "id": "allow-office-ssh",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:office",
+      "destination": "zone:servers",
+      "destinationPorts": 22
+    },
+    {
+      "id": "deny-ssh",
+      "action": "deny",
+      "protocol": "tcp",
+      "source": "0.0.0.0/0",
+      "destination": "zone:servers",
+      "destinationPorts": 22
+    },
+    {
+      "id": "allow-ping",
+      "action": "allow",
+      "protocol": ["icmp", "icmpv6"],
+      "source": "any",
+      "destination": "zone:servers"
+    },
+    {
+      "id": "allow-low-ports",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "any",
+      "destination": "zone:servers",
+      "destinationPorts": "1-1023"
+    }
+  ],
+  "invariants": [
+    {
+      "id": "no-public-ssh",
+      "description": "SSH is only for the office. These are other networks.",
+      "protocol": "tcp",
+      "source": ["192.0.2.0/24", "2001:db8:f::/48"],
+      "destination": "zone:servers",
+      "destinationPorts": 22,
+      "expect": "deny",
+      "severity": "critical"
+    },
+    {
+      "id": "web-is-public",
+      "description": "The site is reachable over both families.",
+      "protocol": "tcp",
+      "source": "any",
+      "destination": "zone:servers",
+      "destinationPorts": [80, 443],
+      "expect": "allow"
+    }
+  ]
+}

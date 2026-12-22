@@ -27,7 +27,7 @@ curl -H 'Content-Type: application/json' --data-binary @fixtures/policies/miscon
 
 ## Importing iptables rules
 
-The request is a JSON object with the rules in `text` and, optionally, `chain`, `inInterface` and
+The request is a JSON object with the rules in `text` and, optionally, `family`, `chain`, `inInterface` and
 `outInterface`. The answer contains the policy document, the values that were used, and the lines that
 were left out. Send its `policy` to `POST /analyses`.
 

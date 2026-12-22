@@ -1,6 +1,7 @@
 /** Responses of the API. `api/openapi.yaml` is the contract; `api-tests` checks the server against it. */
 
 export type Action = "allow" | "deny";
+export type Family = "ipv4" | "ipv6";
 export type Severity = "info" | "low" | "medium" | "high" | "critical";
 export type FindingClass = "violation" | "defect" | "risk" | "observation";
 export type RuleStatus = "effective" | "unreachable" | "redundant" | "inconclusive";
@@ -65,6 +66,7 @@ export interface Report {
   policyDescription: string;
   /** The rules also decide traffic that the policy leaves out. */
   partial: boolean;
+  families: Family[];
   defaultAction: Action;
   complete: boolean;
   inconclusive: string[];
@@ -84,6 +86,9 @@ export interface Analysis {
 
 /** One chain of an iptables rule set as a policy document. */
 export interface ImportedPolicy {
+  family: Family;
+  /** The families to choose from. */
+  families: Family[];
   chain: string;
   chains: string[];
   /** Empty for an interface that no rule names. */
@@ -137,6 +142,7 @@ export interface Change {
 export interface Comparison {
   engineVersion: string;
   schemaVersion: number;
+  families: Family[];
   before: ComparedPolicy;
   after: ComparedPolicy;
   complete: boolean;

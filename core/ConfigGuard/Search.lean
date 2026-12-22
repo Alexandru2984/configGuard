@@ -93,9 +93,11 @@ deriving Repr, DecidableEq, Inhabited
 
 /--
 Values that make evidence easy to read, used when the region permits them: documentation addresses
-(RFC 5737), an ephemeral source port and HTTPS.
+(RFC 5737, RFC 3849), an ephemeral source port and HTTPS.
 -/
-def readable : List (List Nat) := [[], [3405803786], [3325256724], [40000], [443]]
+def readable : List (List Nat) :=
+  let doc := firstIPv6 + 0x20010db8 * 2 ^ 96
+  [[], [3405803786, doc + 0x10], [3325256724, doc + 0x20], [40000], [443]]
 
 /-- A packet of the region. The conversion fails only for regions that do not describe packets. -/
 def Region.packet? (r : Region) : Search :=

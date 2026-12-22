@@ -68,6 +68,8 @@ deriving Repr, Inhabited
 structure Policy where
   name : String
   description : String
+  /-- The packets that the policy is about. It says nothing about others. -/
+  families : Families := .ipv4
   defaultAction : Action
   zones : List Zone
   /-- In evaluation order. -/

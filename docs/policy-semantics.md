@@ -11,13 +11,29 @@ A packet has five fields:
 
 | Field | Values |
 |---|---|
-| protocol | IP protocol number, 0–255. TCP is 6, UDP is 17, ICMP is 1. |
-| source, destination | IPv4 addresses |
+| protocol | IP protocol number, 0–255. TCP is 6, UDP is 17, ICMP is 1, ICMP for IPv6 is 58. |
+| source, destination | IPv4 or IPv6 addresses, both of the same family |
 | source port, destination port | 0–65535 |
 
-Only TCP and UDP packets have ports. For all other protocols both ports are 0 in the model and
+In IPv6 the protocol is the one after all extension headers. Only TCP and UDP packets have ports. For all other protocols both ports are 0 in the model and
 `null` in reports. Packets that satisfy these conditions are called *well-formed*; every statement
 of the analyzer is about well-formed packets.
+
+### Address families
+
+The field `families` says which packets a policy is about: `"ipv4"`, `"ipv6"` or
+`["ipv4", "ipv6"]`. Without it the policy is about IPv4.
+
+- Statements such as "holds" and "never used" are about packets of these families. The policy says
+  nothing about others.
+- `"any"` as an address stands for all addresses of these families. `"0.0.0.0/0"` stands for all IPv4
+  addresses and `"::/0"` for all IPv6 addresses, so in a policy about both families a rule with
+  `"0.0.0.0/0"` never applies to IPv6.
+- A rule can list addresses of both families. It matches IPv4 packets by its IPv4 addresses and IPv6
+  packets by its IPv6 addresses. If the source and the destination have no family in common, nothing
+  could match, and the document is rejected.
+- `"icmp"` is protocol 1, which IPv6 hosts do not use. ICMP for IPv6 is `"icmpv6"`.
+- An IPv4 address embedded in an IPv6 address, such as `::ffff:10.0.0.1`, is an IPv6 address.
 
 ## Evaluation
 
@@ -63,9 +79,9 @@ one of the listed entries.
 
 | Entry | Meaning |
 |---|---|
-| `"any"` | every value of the field; as a protocol this includes protocols other than TCP, UDP and ICMP |
-| `"10.0.0.7"` | one address |
-| `"10.0.0.0/8"` | the addresses that agree on the first 8 bits |
+| `"any"` | every value of the field; as a protocol this includes protocols other than TCP, UDP and ICMP, and as an address every address of the policy's families |
+| `"10.0.0.7"`, `"2001:db8::7"` | one address |
+| `"10.0.0.0/8"`, `"2001:db8::/32"` | the addresses that agree on the first 8 or 32 bits |
 | `"10.0.0.1-10.0.0.9"` | the addresses from the first to the last, both included |
 | `"zone:NAME"` | the addresses of the zone |
 | `443`, `"8000-8010"` | one port; the ports from the first to the last, both included |
@@ -85,6 +101,7 @@ The machine-readable schema is `components.schemas.Policy` in
 | `schemaVersion` | yes | `1` |
 | `name` | yes | at most 120 characters |
 | `description` | no | at most 500 characters |
+| `families` | no | `ipv4`, `ipv6` or a list of both, see [above](#address-families) |
 | `defaultAction` | yes | `allow` or `deny` |
 | `partial` | no | `true` if the rules also decide traffic that the policy leaves out, see [below](#partial-policies) |
 | `zones` | no | named address sets with a trust level |
@@ -97,7 +114,9 @@ The reader is strict, because a security tool must not guess:
 - Unknown fields, repeated keys and trailing text are errors.
 - A prefix with host bits set, such as `10.0.0.1/24`, is an error; the message suggests the network.
 - Octets and prefix lengths must not have leading zeros.
-- IPv6 addresses are rejected with the code `ipv6_unsupported`.
+- An address of a family that the policy is not about is an error with the code `undeclared_family`.
+- IPv6 addresses have no zone such as `%eth0`. Any other notation of RFC 4291 is accepted; reports use
+  the one of RFC 5952.
 - Identifiers are unique within their list and consist of letters, digits, `-`, `_` and `.`.
 
 ### Problems
@@ -122,7 +141,7 @@ model an interface or a direction. The trust level (`untrusted`, `restricted`, `
 influences evaluation. It is only used by the risk checks.
 
 For those checks, an address that belongs to an untrusted zone and also to a more trusted one counts
-as trusted. An `internet` zone can therefore be declared as `0.0.0.0/0`.
+as trusted. An `internet` zone can therefore be declared as `any`.
 
 ## Findings
 
@@ -142,7 +161,7 @@ as trusted. An `internet` zone can therefore be declared as `0.0.0.0/0`.
 | `unreachable_rule` | defect | low | The rule is never used, and earlier rules give all of its packets the same action. |
 | `redundant_rule` | observation | info | The rule is used, but without it every packet would get the same action. |
 | `default_allow` | risk | medium | The default action is `allow`, and the rules do not match every packet. |
-| `allow_everything` | risk | high | An effective rule without further conditions allows every packet. |
+| `allow_everything` | risk | high | An effective rule without further conditions allows every packet, or every packet of one family. |
 | `untrusted_to_trusted` | risk | medium | Some packet from an untrusted zone to a trusted zone is allowed. |
 | `sensitive_service_exposed` | risk | high | TCP to a port commonly used for administration or databases is allowed from an untrusted zone to a zone with more trust. |
 | `no_invariants` | observation | info | The policy declares no invariants. |
@@ -172,6 +191,8 @@ differently. There is one entry for every pair of deciding rules, one from each 
 default action counts as a rule. Each entry has one packet as an example. Newly allowed packets come
 first.
 
+- Both policies must be about the same families. Otherwise they are rejected with the code
+  `different_families`.
 - Only decisions count. Rules that were renamed, moved, split or merged without an effect on any
   packet are not listed, and invariants, queries, zones and descriptions are not compared.
 - If the list is empty and `complete` is `true`, the versions decide every packet alike.

@@ -418,18 +418,20 @@ private theorem covers (w : World) (a : Action) {chain : Chain} {ctx : List Matc
         · cases hb : body.run w p <;> cases hw : c.holds w p <;> simp_all [Covers]
         · simp [b, Covers]
 
-/-- The rules of a chain for all packets. -/
-def toRules (chain : Chain) : List Rule := chain.flatten [Matcher.everything] true
+/-- The rules of a chain for all packets of the families. -/
+def toRules (fs : Families) (chain : Chain) : List Rule :=
+  chain.flatten [Matcher.everything fs] true
 
 /--
 Whatever the chain does with a packet, the rule list does in the possibility that favors it, for
 every behavior of the conditions outside the model. What the rule list rules out, the chain cannot
 do either.
 -/
-theorem toRules_sound (w : World) (chain : Chain) (default : Action) {p : Packet} {a : Action}
-    (hp : p.WellFormed) (h : (chain.run w p).getD default = a) :
-    evaluate default (favoring a chain.toRules) p = a := by
-  have hw : within [Matcher.everything] p = true := by simp [within, Matcher.everything_test hp]
+theorem toRules_sound (w : World) (chain : Chain) (default : Action) {fs : Families} {p : Packet}
+    {a : Action} (hp : p.WellFormed) (hf : fs.Has p) (h : (chain.run w p).getD default = a) :
+    evaluate default (favoring a (chain.toRules fs)) p = a := by
+  have hw : within [Matcher.everything fs] p = true := by
+    simp [within, Matcher.everything_test hp hf]
   have := covers w a (chain := chain) (because := []) hw
   rw [evaluate_eq_first, toRules]
   cases hr : chain.run w p with
@@ -437,10 +439,10 @@ theorem toRules_sound (w : World) (chain : Chain) (default : Action) {p : Packet
   | some x => simp_all [Covers]
 
 /-- Without conditional rules, the rule list and the chain agree on every packet. -/
-theorem toRules_exact (w : World) (chain : Chain) (default : Action) {p : Packet}
-    (hp : p.WellFormed) (h : ∀ r ∈ chain.toRules, r.conditional = false) :
-    evaluate default chain.toRules p = (chain.run w p).getD default := by
-  have := toRules_sound w chain default hp rfl
+theorem toRules_exact (w : World) (chain : Chain) (default : Action) {fs : Families} {p : Packet}
+    (hp : p.WellFormed) (hf : fs.Has p) (h : ∀ r ∈ chain.toRules fs, r.conditional = false) :
+    evaluate default (chain.toRules fs) p = (chain.run w p).getD default := by
+  have := toRules_sound w chain default hp hf rfl
   rwa [favoring_eq_self h] at this
 
 end Chain

@@ -26,14 +26,14 @@ while typing and shows what the API returns.
 | Module | Content |
 |---|---|
 | `Interval`, `Box` | Exact set operations on products of intervals |
-| `IPv4` | Addresses and prefixes |
+| `Address` | IPv4 and IPv6 addresses and prefixes on one number line |
 | `Model`, `Eval` | Packets, rules, first-match semantics |
 | `Search` | Bounded search for a packet with a given decision |
 | `Prune` | Unused and redundant rules |
 | `Compare` | Packets that two versions decide differently |
 | `Json`, `Policy`, `Decode`, `Export` | Strict JSON and the document format, in both directions |
 | `Chain` | Chains with calls and unknown conditions, and their translation to a rule list, with proofs |
-| `Iptables` | Reading `iptables-save` output into chains |
+| `Iptables` | Reading `iptables-save` and `ip6tables-save` output into chains |
 | `Analyze`, `Render` | Findings and JSON output |
 
 ## Request path

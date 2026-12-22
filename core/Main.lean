@@ -14,7 +14,8 @@ open ConfigGuard
 private def usage : IO UInt32 := do
   IO.eprintln "usage: configguard analyze FILE\n       \
     configguard compare BEFORE AFTER\n       \
-    configguard import-iptables FILE [--chain NAME] [--in INTERFACE] [--out INTERFACE]\n       \
+    configguard import-iptables FILE [--family ipv4|ipv6] [--chain NAME] [--in INTERFACE] \
+    [--out INTERFACE]\n       \
     configguard version"
   return 2
 
@@ -53,6 +54,7 @@ private def compareFiles (beforePath afterPath : String) : IO UInt32 :=
       (readPolicy input).mapError (·.map fun i => { i with path := s!"/{name}{i.path}" })
     match read "before" first, read "after" second with
     | .ok before, .ok after =>
+      if let some issue := incomparable before after then return ← rejected #[issue]
       let c := comparePolicies workLimit before after
       IO.println (Render.comparison before after c).render
       return if c.changes.isEmpty && c.complete then 0 else 1
@@ -72,6 +74,8 @@ private def importFile (path : String) (selection : Iptables.Selection) : IO UIn
 
 private def selection (s : Iptables.Selection) : List String → Option Iptables.Selection
   | [] => some s
+  | "--family" :: "ipv4" :: rest => selection { s with family := some .ipv4 } rest
+  | "--family" :: "ipv6" :: rest => selection { s with family := some .ipv6 } rest
   | "--chain" :: name :: rest => selection { s with chain := name } rest
   | "--in" :: name :: rest => selection { s with input := name } rest
   | "--out" :: name :: rest => selection { s with output := name } rest

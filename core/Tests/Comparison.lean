@@ -10,8 +10,9 @@ interpreter that follows calls.
 namespace Tests
 open ConfigGuard
 
-private def version (defaultAction : Action) (rules : List Rule) : Policy :=
-  { name := "", description := "", defaultAction, zones := [], rules, invariants := [], queries := [] }
+private def version (defaultAction : Action) (rules : List Rule) (families : Families := .ipv4) :
+    Policy :=
+  { name := "", description := "", families, defaultAction, zones := [], rules, invariants := [], queries := [] }
 
 private def compared (before after : Policy) : Comparison := comparePolicies workLimit before after
 
@@ -35,24 +36,24 @@ def goldenComparisons (dir : System.FilePath) (update : Bool) : TestM Unit := do
     | .error issues, _ | _, .error issues => check name false (repr issues |>.pretty)
 
 /-- Rules, a few of them conditional. Some share a condition, and some have no text for it. -/
-private def someRules (n first : Nat) : Gen (List Rule) :=
+private def someRules (fs : Families) (n first : Nat) : Gen (List Rule) :=
   (List.range n).mapM fun i => do
-    let r ← randomRule (first + i)
-    let r ← if (← pick 4) == 0 then pure { r with matcher := .everything } else pure r
+    let r ← randomRule fs (first + i)
+    let r ← if (← pick 4) == 0 then pure { r with matcher := .everything fs } else pure r
     if (← pick 3) != 0 then return r
     return { r with conditional := true, condition := ← choose ["", "a", "a", "b"] }
 
 /-- Another version of a policy: the same rules with a few edits. -/
-private def edited (rules : List Rule) : Gen (List Rule) := do
+private def edited (fs : Families) (rules : List Rule) : Gen (List Rule) := do
   let mut out := rules
   for i in [0:(← pick 3)] do
     let at' ← pick (out.length + 1)
     match ← pick 5 with
     | 0 => out := out.eraseIdx at'
-    | 1 => out := out.take at' ++ (← someRules 1 (10 + i)) ++ out.drop at'
+    | 1 => out := out.take at' ++ (← someRules fs 1 (10 + i)) ++ out.drop at'
     | 2 => out := out.drop at' ++ out.take at'
     | 3 =>
-      let m ← randomMatcher
+      let m ← randomMatcher fs
       out := out.modify at' ({ · with matcher := m })
     | _ => out := out.modify at' fun r => { r with conditional := !r.conditional, condition := "" }
   return out
@@ -62,10 +63,11 @@ def randomComparisons (seed count : Nat) : TestM Unit := do
   let mut kinds : List String := []
   for i in [0:count] do
     let make : Gen (Policy × Policy) := do
+      let fs ← randomFamilies
       let dflt ← choose [Action.allow, .deny]
-      let rules ← someRules ((← pick 4) + 1) 0
+      let rules ← someRules fs ((← pick 4) + 1) 0
       let other ← if (← pick 5) == 0 then choose [Action.allow, .deny] else pure dflt
-      return (version dflt rules, version other (← edited rules))
+      return (version dflt rules fs, version other (← edited fs rules) fs)
     let ((before, after), next) := make.run gen
     gen := next
     let name := s!"comparison {seed}/{i}"
@@ -83,7 +85,7 @@ def randomComparisons (seed count : Nat) : TestM Unit := do
       ((evaluate before.defaultAction rs.1 p, (decidingRule rs.1 p).map (·.id)),
         (evaluate after.defaultAction rs.2 p, (decidingRule rs.2 p).map (·.id)))
     let mut expected : List (Option String × Option String) := []
-    for p in cells (rules.map (·.matcher)) do
+    for p in cells before.families (rules.map (·.matcher)) do
       for rs in resolved do
         let ((a, r), (b, s)) := outcome p rs
         if a != b && !expected.contains (r, s) then expected := (r, s) :: expected
@@ -110,37 +112,38 @@ def importComparisons (seed count : Nat) : TestM Unit := do
   let mut same := 0
   let mut extra := 0
   for i in [0:count] do
-    let make : Gen (Bool × Rules × Rules) := do
+    let make : Gen (Family × Bool × Rules × Rules) := do
+      let family ← choose [Family.ipv4, .ipv6]
       let rules ← (Array.range 4).mapM fun c => do
-        (Array.range ((← pick 4) + 1)).mapM fun _ => randomStep c
+        (Array.range ((← pick 4) + 1)).mapM fun _ => randomStep family c
       -- Several edits, mostly in the chain where packets start, so that many versions differ.
       let mut others := rules
       for _ in [0:(← pick 4) + 1] do
         let chain ← choose [0, 0, 0, 1, 2, 3]
         let steps := others[chain]!
         let at' ← pick (steps.size + 1)
-        let step ← randomStep chain
+        let step ← randomStep family chain
         others := others.set! chain <| match ← pick 3 with
           | 0 => steps.eraseIdxIfInBounds at'
           | 1 => steps.setIfInBounds at' step
           | _ => steps.insertIdx! at' step
-      return ((← pick 2) == 0, rules, others)
-    let ((accept, rules, others), next) := make.run gen
+      return (family, (← pick 2) == 0, rules, others)
+    let ((family, accept, rules, others), next) := make.run gen
     gen := next
     let default : Action := if accept then .allow else .deny
     let name := s!"import comparison {seed}/{i}"
-    let read (rules : Rules) := Iptables.read (rulesetText accept rules) { input := some "eth0" }
+    let read (rules : Rules) := Iptables.read (rulesetText family accept rules) { input := some "eth0" }
     let (.ok a, .ok b) := (read rules, read others) | check name false "import failed"
     let result := compared a.policy b.policy
     check s!"{name} is complete" result.complete
     let matchers (rules : Rules) := (rules.flatMap (·.map (·.matcher))).toList
     let mut effects : List Action := []
-    for p in cells (matchers rules ++ matchers others) do
+    for p in cells family.only (matchers rules ++ matchers others) do
       for world in [0:8] do
         let old := (follow rules world.testBit p 5 0).getD default
         let new := (follow others world.testBit p 5 0).getD default
         if old != new && !effects.contains new then effects := new :: effects
-    let text := s!"{rulesetText accept rules}\n{rulesetText accept others}"
+    let text := s!"{rulesetText family accept rules}\n{rulesetText family accept others}"
     for effect in [Action.allow, .deny] do
       let listed := result.changes.any (·.effect == effect)
       if effects.contains effect then check s!"{name} finds the change" listed text
@@ -157,7 +160,7 @@ def importComparisons (seed count : Nat) : TestM Unit := do
 
 private def tcp (i : Nat) (action : Action) (source destination ports : Interval) : Rule :=
   { id := s!"r{i}", action
-    matcher := { Matcher.everything with
+    matcher := { Matcher.everything .ipv4 with
       protocols := [.single Protocol.tcp], source := [source], destination := [destination]
       destinationPorts := [ports] } }
 
@@ -173,13 +176,13 @@ private def measure (name : String) (before after : Policy) (maxMs : Nat)
 
 /-- Large versions. The budget must suffice for realistic ones and end the hostile ones. -/
 def comparisonLimits : TestM Unit := do
-  let every : Interval := ⟨0, maxAddress⟩
+  let every : Interval := Family.ipv4.addresses
   let anyPort : Interval := ⟨0, maxPort⟩
   let network (i : Nat) : Interval := ⟨i * 65536, i * 65536 + 65535⟩
   let mixed (n : Nat) : List Rule := (List.range n).map fun i =>
     tcp i (if i % 3 = 0 then .deny else .allow) (network (i % 37 * 256)) (network (i % 41 * 256))
       ⟨i, i + 20⟩
-  let last (action : Action) : Rule := { id := "last", action, matcher := .everything }
+  let last (action : Action) : Rule := { id := "last", action, matcher := .everything .ipv4 }
   let changed (rules : List Rule) : List Rule := rules.eraseIdx 292
   for n in [300, 1000] do
     measure s!"{n} rules, one removed" (version .deny (mixed n)) (version .deny (changed (mixed n)))
@@ -196,12 +199,20 @@ def comparisonLimits : TestM Unit := do
     tcp i (if i % 2 = 0 then .deny else .allow) ⟨i * 1000 + k, i * 1000 + 700000⟩
       ⟨i * 7000 + k, i * 7000 + 900000⟩ ⟨i * 7 + k, i * 7 + 30000⟩
   measure "fragmenting" (version .deny (shifted 0 1000)) (version .deny (shifted 3 1000)) 20000 none
+  -- Addresses of IPv6 do not fit in a machine word.
+  let far (rules : List Rule) : List Rule := rules.map fun r =>
+    let moved (is : List Interval) : List Interval :=
+      is.map fun i => ⟨i.lo + firstIPv6 + 2 ^ 125, i.hi + firstIPv6 + 2 ^ 125⟩
+    { r with matcher := { r.matcher with
+        source := moved r.matcher.source, destination := moved r.matcher.destination } }
+  measure "fragmenting, IPv6" (version .deny (far (shifted 0 1000)) .ipv6)
+    (version .deny (far (shifted 3 1000)) .ipv6) 20000 none
   let many (action : Nat → Action) : List Rule := (List.range 1000).map fun i =>
     { tcp i (action i) (network i) every anyPort with conditional := i % 2 = 0 }
   measure "everything reversed" (version .deny (many fun i => if i % 2 = 0 then .allow else .deny))
     (version .deny (many fun i => if i % 2 = 0 then .deny else .allow)) 20000 none
   let conditional (c : String) : List Rule := (List.range 1000).map fun i =>
-    { id := s!"r{i}", action := if i % 2 = 0 then .allow else .deny, matcher := .everything
+    { id := s!"r{i}", action := if i % 2 = 0 then .allow else .deny, matcher := .everything .ipv4
       conditional := true, condition := s!"{c}{i}" }
   measure "conditional" (version .deny (conditional "a")) (version .deny (conditional "b")) 20000 none
 

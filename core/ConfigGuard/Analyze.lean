@@ -83,6 +83,7 @@ structure Report where
   policyName : String
   policyDescription : String
   isPartial : Bool
+  families : Families
   defaultAction : Action
   /-- Rules in evaluation order. -/
   rules : List (Rule × RuleStatus)
@@ -297,7 +298,6 @@ private def without (is js : List Interval) : AnalyzeM (List Interval) := do
     | unanswered "exposure of zones"; return []
   return rest.flatten
 
-private def anywhere : List Interval := [⟨0, maxAddress⟩]
 private def anyPort : List Interval := [⟨0, maxPort⟩]
 
 /-- Services that are rarely meant to be reachable from untrusted networks. -/
@@ -311,7 +311,7 @@ private def checkBroadRules (p : Policy) (statuses : List (Rule × RuleStatus)) 
     AnalyzeM Unit := do
   -- With a final rule that matches everything, the default action never applies.
   if p.defaultAction = .allow &&
-      (← spend (covered · (p.rules.filter (!·.conditional)) .everything)) ≠ .yes then
+      (← spend (covered · (p.rules.filter (!·.conditional)) (.everything p.families))) ≠ .yes then
     add {
       code := "default_allow", severity := .medium, kind := .risk
       title := "Traffic without a matching rule is allowed"
@@ -319,18 +319,21 @@ private def checkBroadRules (p : Policy) (statuses : List (Rule × RuleStatus)) 
       remediation := "Use deny as the default action and allow the required traffic explicitly." }
   for (r, status) in statuses do
     if r.action = .allow && !r.conditional && status = .effective then
-      if (← spend (covered · [r] .everything)) = .yes then
+      let whole ← p.families.list.filterM fun f =>
+        return (← spend (covered · [r] (.everything f.only))) = .yes
+      if let some f := whole.head? then
+        let what := if whole = p.families.list then "" else s!"{f.name} "
         add {
           code := "allow_everything", severity := .high, kind := .risk
-          title := s!"Rule '{r.id}' allows all traffic"
-          explanation := "The rule matches every protocol, address and port. Everything that no \
-            earlier rule denies is allowed."
+          title := s!"Rule '{r.id}' allows all {what}traffic"
+          explanation := s!"The rule matches every {what}protocol, address and port. Everything \
+            that no earlier rule denies is allowed."
           remediation := "Restrict the rule to the traffic that is needed."
           rules := [r.id] }
 
 /--
 Traffic from untrusted zones. Addresses that also belong to a more trusted zone are left out, so an
-"internet" zone may be declared as `0.0.0.0/0`.
+"internet" zone may be declared as `any`.
 -/
 private def checkZones (p : Policy) : AnalyzeM Unit := do
   let (low, high) := p.zones.partition (·.trust = .untrusted)
@@ -339,7 +342,7 @@ private def checkZones (p : Policy) : AnalyzeM Unit := do
   if source.isEmpty then return
   let rules := favoring .allow p.rules
   let base : Matcher := {
-    protocols := [⟨0, maxProtocol⟩], source, destination := anywhere,
+    protocols := [⟨0, maxProtocol⟩], source, destination := [p.families.addresses],
     sourcePorts := anyPort, destinationPorts := anyPort }
   for z in high do
     if z.trust = .trusted then
@@ -409,7 +412,7 @@ private def run (p : Policy) : AnalyzeM Report := do
   let s ← get
   return {
     policyName := p.name, policyDescription := p.description, isPartial := p.isPartial
-    defaultAction := p.defaultAction, rules, invariants, queries
+    families := p.families, defaultAction := p.defaultAction, rules, invariants, queries
     findings := (s.findings.toList.map fun f => if p.isPartial then warnAboutRemoval f else f).mergeSort
       fun a b => a.severity.rank ≥ b.severity.rank
     inconclusive := s.inconclusive.toList, work := workLimit - s.fuel }

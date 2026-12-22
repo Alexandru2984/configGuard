@@ -44,7 +44,7 @@ async function expectError(response: Response, status: number, code: string) {
   return body.error;
 }
 
-const samples = ["three-tier", "misconfigured"];
+const samples = ["three-tier", "misconfigured", "dual-stack"];
 
 describe("the contract", () => {
   it("accepts the sample policies", () => {
@@ -109,6 +109,24 @@ describe("iptables import", () => {
     const analysis = await (await post("/analyses", JSON.stringify(imported.policy))).json();
     matches("Analysis", analysis);
     expect(analysis.report.policyDescription).toBe(imported.policy.description);
+  });
+
+  it("reads the rules of the chosen address family", async () => {
+    const text = read("fixtures/iptables/server.rules") + read("fixtures/iptables/server6.rules");
+    const first = await (await send({ text })).json();
+    matches("ImportedPolicy", first);
+    expect(first).toMatchObject({ family: "ipv4", families: ["ipv4", "ipv6"] });
+    const second = await (await send({ text, family: "ipv6" })).json();
+    matches("ImportedPolicy", second);
+    const alone = JSON.parse(read("fixtures/iptables/expected/server6.json"));
+    expect(second.policy.rules).toEqual(alone.policy.rules);
+    const versions = JSON.stringify({ before: first.policy, after: second.policy });
+    const error = await expectError(await post("/comparisons", versions), 422, "invalid_policy");
+    expect(error).toMatchObject({
+      issues: [{ code: "different_families", path: "/after/families" }],
+    });
+    const wrong = await expectError(await send({ text, family: "ipx" }), 422, "invalid_request");
+    expect(wrong).toMatchObject({ issues: [{ path: "/family" }] });
   });
 
   it("explains why rules cannot be imported", async () => {

@@ -16,7 +16,8 @@ range.
 | If no rule matches, the default action applies | `evaluate_of_no_match` | `Eval.lean` |
 | An action that a packet can get when some conditional rules apply is found by looking at one possibility | `favoring_complete` | `Eval.lean` |
 | Ordering by priority keeps all rules and sorts them | `orderByPriority_perm`, `orderByPriority_sorted` | `Policy.lean` |
-| A prefix contains the addresses that agree on its leading bits, and no others | `mem_toInterval_iff_bits` | `IPv4.lean` |
+| A prefix contains the addresses that agree on its leading bits, and no others; none is of the other family | `Prefix.mem_toInterval_iff_bits`, `Prefix.mem_family` | `Address.lean` |
+| The packets that the search looks at are all packets with valid fields and two addresses of one family | `mem_allPackets` | `Model.lean` |
 | Cutting one box out of another is exact | `Box.mem_diff` | `Box.lean` |
 | A reported example packet is well-formed, matches the condition and gets the reported action | `findPacket_found` | `Search.lean` |
 | If no example is reported, every matching packet gets the other action | `findPacket_absent` | `Search.lean` |
@@ -27,7 +28,7 @@ range.
 | Without conditional rules, the list and the chain agree on every packet | `Chain.toRules_exact` | `Chain.lean` |
 | A listed change between two versions is real: under some conditions, the two rules decide its packet with different actions | `comparePolicies_sound` | `Compare.lean` |
 | A complete comparison lists every pair of rules that decide some packet differently under some conditions | `comparePolicies_complete` | `Compare.lean` |
-| If a complete comparison lists nothing, the versions decide every packet alike | `comparePolicies_same` | `Compare.lean` |
+| If a complete comparison lists nothing, the versions decide every packet of their families alike | `comparePolicies_same` | `Compare.lean` |
 | A change marked as certain happens under all conditions | `Change.certain_sound` | `Compare.lean` |
 | Removing all unused and redundant rules together changes no decision | `prune_equivalent` | `Prune.lean` |
 
@@ -44,6 +45,9 @@ A condition is a finite union of five-dimensional boxes, one interval per packet
 follows the rule list and keeps the exact region of packets that are still undecided, cutting
 matched boxes out of it. No addresses or ports are enumerated, so a `/0` costs as much as a `/32`.
 
+All addresses are numbers on one line, first those of IPv4 and then those of IPv6. This way one interval
+type is enough, and the proofs about rules, search and comparison are the same for both families.
+
 ### Axioms
 
 `core/Tests/Axioms.lean` runs with every build. It fails if any theorem of the engine depends on
@@ -54,8 +58,9 @@ library, not Mathlib.
 ## Tested, not proved
 
 - **Reading JSON and decoding it into a policy** (`Json.lean`, `Decode.lean`). A mistake here would
-  make the analyzer reason correctly about the wrong policy. There are tests for every rejection
-  code, for boundary values and for hand-computed evaluations.
+  make the analyzer reason correctly about the wrong policy. This includes that `any` and all listed
+  addresses stay within the families of the policy. There are tests for every rejection code, for
+  boundary values and for hand-computed evaluations.
 - **Reading iptables rules** (`Iptables.lean`): the text, the conditions that depend on interfaces and
   connection states, and the meaning of each option. [iptables.md](iptables.md) documents them. Random
   rule sets are written as text, imported and compared packet by packet with an interpreter that
@@ -79,8 +84,8 @@ specification or a compiler error.
 
 - Lean's kernel accepts only valid proofs, and its compiler and runtime execute the definitions
   faithfully. Proofs are about definitions; the server runs compiled code.
-- GMP, which Lean uses for large numbers, computes correctly. Addresses and ports fit in machine
-  words, so it is rarely involved.
+- GMP, which Lean uses for numbers that do not fit in a machine word, computes correctly. IPv6
+  addresses are such numbers; IPv4 addresses and ports are not.
 - The specification describes the firewall you care about. No theorem can establish that.
 
 `core/native/pg.c` and `libpq` are outside of the proofs. They run in the same process, so a memory

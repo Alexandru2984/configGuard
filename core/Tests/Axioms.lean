@@ -15,7 +15,8 @@ private def standard : List Name := [``propext, ``Classical.choice, ``Quot.sound
 private def advertised : List Name := [
   ``ConfigGuard.evaluate_eq_iff, ``ConfigGuard.evaluate_of_no_match,
   ``ConfigGuard.firstMatch_deterministic, ``ConfigGuard.firstMatch_total,
-  ``ConfigGuard.IPv4.Cidr.mem_toInterval_iff_bits, ``ConfigGuard.mem_allPackets,
+  ``ConfigGuard.Prefix.mem_toInterval_iff_bits, ``ConfigGuard.Prefix.mem_family,
+  ``ConfigGuard.mem_allPackets,
   ``ConfigGuard.findPacket_found, ``ConfigGuard.findPacket_absent, ``ConfigGuard.covered_yes,
   ``ConfigGuard.covered_no, ``ConfigGuard.prune_equivalent, ``ConfigGuard.orderByPriority_perm,
   ``ConfigGuard.orderByPriority_sorted, ``ConfigGuard.favoring_complete,

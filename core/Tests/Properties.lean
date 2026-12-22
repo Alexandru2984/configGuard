@@ -26,8 +26,16 @@ private def intervalIn (values : List Nat) : Gen Interval := do
   let b ← choose values
   return ⟨min a b, max a b⟩
 
-def randomMatcher : Gen Matcher := do
-  let addresses := [0, 1, 2, 3, 4294967294, 4294967295]
+def randomFamilies : Gen Families := choose [.ipv4, .ipv6, .both]
+
+/-- Addresses next to the ends of the families. For both of them, an interval can span the border. -/
+private def someAddresses : Families → List Nat
+  | .ipv4 => [0, 1, 2, 3, 4294967294, 4294967295]
+  | .ipv6 => [0, 1, 2, 3].map (firstIPv6 + ·) ++ [maxAddress - 1, maxAddress]
+  | .both => [0, 1, 4294967295, firstIPv6, firstIPv6 + 1, maxAddress]
+
+def randomMatcher (fs : Families) : Gen Matcher := do
+  let addresses := someAddresses fs
   let ports := [0, 1, 2, 65535]
   let ported := (← pick 3) != 0
   let protocols ← if ported then someOf 2 (choose [⟨6, 6⟩, ⟨17, 17⟩])
@@ -38,27 +46,31 @@ def randomMatcher : Gen Matcher := do
     destination := ← someOf 2 (intervalIn addresses)
     sourcePorts := ← portList, destinationPorts := ← portList }
 
-def randomRule (i : Nat) : Gen Rule :=
-  return { id := s!"r{i}", action := ← choose [.allow, .deny], matcher := ← randomMatcher }
+def randomRule (fs : Families) (i : Nat) : Gen Rule :=
+  return { id := s!"r{i}", action := ← choose [.allow, .deny], matcher := ← randomMatcher fs }
 
 private def randomPolicy : Gen (Action × List Rule × Matcher) := do
   let n := (← pick 6) + 1
-  return (← choose [.allow, .deny], ← (List.range n).mapM randomRule, ← randomMatcher)
+  let fs ← randomFamilies
+  return (← choose [.allow, .deny], ← (List.range n).mapM (randomRule fs), ← randomMatcher fs)
 
 def distinct {α : Type} [BEq α] (xs : List α) : List α := xs.foldl (fun acc x => if acc.contains x then acc else x :: acc) []
 
-/-- One packet for every cell of the given conditions. -/
-def cells (ms : List Matcher) : List Packet :=
+/-- One packet of the families for every cell of the given conditions. -/
+def cells (fs : Families) (ms : List Matcher) : List Packet :=
   let starts (limit : Nat) (field : Matcher → List Interval) : List Nat :=
     distinct (0 :: ((ms.flatMap field).flatMap fun i => [i.lo, i.hi + 1]).filter (· ≤ limit))
   let protocols := distinct (starts maxProtocol (·.protocols) ++ [6, 7, 17, 18])
-  let sources := starts maxAddress (·.source)
-  let destinations := starts maxAddress (·.destination)
+  let sources := distinct (firstIPv6 :: starts maxAddress (·.source))
+  let destinations := distinct (firstIPv6 :: starts maxAddress (·.destination))
+  let pairs := fs.list.flatMap fun f =>
+    let own (as : List Nat) : List Nat := as.filter (· ∈ f.addresses)
+    (own sources).flatMap fun source => (own destinations).map (source, ·)
   let sourcePorts := starts maxPort (·.sourcePorts)
   let destinationPorts := starts maxPort (·.destinationPorts)
   protocols.flatMap fun protocol =>
     let ported := protocol = 6 ∨ protocol = 17
-    sources.flatMap fun source => destinations.flatMap fun destination =>
+    pairs.flatMap fun (source, destination) =>
       (if ported then sourcePorts else [0]).flatMap fun sourcePort =>
         (if ported then destinationPorts else [0]).map fun destinationPort =>
           { protocol, source, destination, sourcePort, destinationPort }
@@ -70,22 +82,23 @@ def conditionalPolicies (seed count : Nat) : TestM Unit := do
   let mut gen := mkStdGen seed
   let mut kinds : List String := []
   for i in [0:count] do
-    let make : Gen (Action × List Rule × Matcher × Action) := do
+    let make : Gen (Families × Action × List Rule × Matcher × Action) := do
       let n := (← pick 5) + 1
+      let fs ← randomFamilies
       let rules ← (List.range n).mapM fun i => do
-        let r := { ← randomRule i with conditional := (← pick 3) == 0 }
-        return if (← pick 4) == 0 then { r with matcher := .everything } else r
-      return (← choose [.allow, .deny], rules, ← randomMatcher, ← choose [.allow, .deny])
-    let ((defaultAction, rules, matcher, expect), next) := make.run gen
+        let r := { ← randomRule fs i with conditional := (← pick 3) == 0 }
+        return if (← pick 4) == 0 then { r with matcher := .everything fs } else r
+      return (fs, ← choose [.allow, .deny], rules, ← randomMatcher fs, ← choose [.allow, .deny])
+    let ((families, defaultAction, rules, matcher, expect), next) := make.run gen
     gen := next
     let name := s!"conditional policy {seed}/{i}"
     let report := analyze {
-      name, description := "", defaultAction, zones := [], rules
+      name, description := "", families, defaultAction, zones := [], rules
       invariants := [{ id := "i", description := "", matcher, expect, severity := .high }]
       queries := [{ id := "q", description := "", matcher }] }
     let combinations := (List.range (2 ^ rules.length)).map fun bits =>
       resolve (fun r => bits.testBit ((r.id.drop 1).toString.toNat?.getD 0)) rules
-    let packets := cells (matcher :: rules.map (·.matcher))
+    let packets := cells families (matcher :: rules.map (·.matcher))
     let possible (a : Action) : Bool := combinations.any fun rs =>
       packets.any fun p => matcher.test p && evaluate defaultAction rs p == a
     check s!"{name} invariant" <| match report.invariants with
@@ -114,7 +127,7 @@ def randomPolicies (seed count : Nat) : TestM Unit := do
     let ((dflt, rules, q), next) := randomPolicy.run gen
     gen := next
     let name := s!"policy {seed}/{i}"
-    let all := cells (q :: rules.map (·.matcher))
+    let all := cells .both (q :: rules.map (·.matcher))
     let fuel := 1000000
     let decide' := fun rs p => evaluate dflt rs p
     -- Reachability in both directions.

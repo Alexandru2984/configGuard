@@ -32,11 +32,11 @@ $ configguard analyze fixtures/policies/misconfigured.json
 
 ## What the result means
 
-Invariants, queries and unused rules are decided for **every** IPv4 packet, not for a sample. The
+Invariants, queries and unused rules are decided for **every** IPv4 or IPv6 packet, not for a sample. The
 proofs cover the evaluation and the search. They do not cover reading the document, the web service,
 or whether a real firewall was configured the way the document says. Risk findings are judgements.
 
-IPv6, connection state and NAT are not supported. Read
+Connection state and NAT are not supported. Read
 [formal verification](docs/formal-verification.md) and [limitations](docs/limitations.md) before
 relying on a report.
 
@@ -53,9 +53,9 @@ policies and for `iptables-save` output. [Details](docs/policy-semantics.md#comp
 
 ## iptables
 
-The output of `iptables-save` can be analyzed directly: called chains are followed, and the result
-tells what happens to new connections on the interfaces you choose. That the resulting rule list
-allows whatever the chains allow is proved. [What is read and how](docs/iptables.md).
+The output of `iptables-save` and `ip6tables-save` can be analyzed directly: called chains are followed,
+and the result tells what happens to new connections on the interfaces you choose. That the resulting
+rule list allows whatever the chains allow is proved. [What is read and how](docs/iptables.md).
 
 ## Run it
 

@@ -154,10 +154,17 @@ private def createComparison (app : App) (body : ByteArray) : Handler Response :
 
 private def importIptables (app : App) (body : ByteArray) : Handler Response := do
   let fields ← accept "invalid_request" "The request has the wrong fields." <|
-    readStrings ["text", "chain", "inInterface", "outInterface"] ["text"] body
+    readStrings ["text", "family", "chain", "inInterface", "outInterface"] ["text"] body
+  let family ← match fields.lookup "family" with
+    | none => pure none
+    | some key => match [Family.ipv4, .ipv6].find? (·.key == key) with
+      | some f => pure (some f)
+      | none => accept "invalid_request" "The request has the wrong fields." <| .error #[{
+          kind := .schema, code := "invalid_value", path := "/family"
+          message := "Expected one of: ipv4, ipv6." }]
   let result ← admitted app fun () =>
     (Iptables.read ((fields.lookup "text").getD "") {
-      chain := fields.lookup "chain", input := fields.lookup "inInterface"
+      family, chain := fields.lookup "chain", input := fields.lookup "inInterface"
       output := fields.lookup "outInterface" }).map fun i => (Render.imported i).render
   -- Every problem of the text is about its meaning, since the request itself was fine.
   match result with

@@ -1,0 +1,33 @@
+{
+  "description": "Rules only match addresses of the families that they name.",
+  "policy": {
+    "schemaVersion": 1,
+    "name": "Both families",
+    "families": ["ipv4", "ipv6"],
+    "defaultAction": "deny",
+    "zones": [
+      { "name": "servers", "trust": "restricted", "addresses": ["192.0.2.0/24", "2001:db8:1::/64"] }
+    ],
+    "rules": [
+      { "id": "deny-v4", "action": "deny", "protocol": "any", "source": "0.0.0.0/0", "destination": "192.0.2.9" },
+      { "id": "allow-v6-prefix", "action": "allow", "protocol": "tcp", "source": "2001:db8:a::/47", "destination": "zone:servers", "destinationPorts": 22 },
+      { "id": "deny-v6-host", "action": "deny", "protocol": "any", "source": "any", "destination": "2001:db8:1::9" },
+      { "id": "allow-web", "action": "allow", "protocol": "tcp", "source": "any", "destination": "zone:servers", "destinationPorts": 443 },
+      { "id": "allow-ping6", "action": "allow", "protocol": "icmpv6", "source": "::/0", "destination": "zone:servers" }
+    ]
+  },
+  "cases": [
+    { "name": "IPv4 host", "protocol": 6, "source": "203.0.113.1", "sourcePort": 1, "destination": "192.0.2.9", "destinationPort": 443, "action": "deny", "rule": "deny-v4" },
+    { "name": "IPv4 web", "protocol": 6, "source": "203.0.113.1", "sourcePort": 1, "destination": "192.0.2.8", "destinationPort": 443, "action": "allow", "rule": "allow-web" },
+    { "name": "IPv6 web", "protocol": 6, "source": "2001:db8:ffff::1", "sourcePort": 1, "destination": "2001:db8:1::8", "destinationPort": 443, "action": "allow", "rule": "allow-web" },
+    { "name": "first address of the prefix", "protocol": 6, "source": "2001:db8:a::", "sourcePort": 1, "destination": "2001:db8:1::", "destinationPort": 22, "action": "allow", "rule": "allow-v6-prefix" },
+    { "name": "last address of the prefix", "protocol": 6, "source": "2001:db8:b:ffff:ffff:ffff:ffff:ffff", "sourcePort": 1, "destination": "2001:db8:1:0:ffff:ffff:ffff:ffff", "destinationPort": 22, "action": "allow", "rule": "allow-v6-prefix" },
+    { "name": "just above the prefix", "protocol": 6, "source": "2001:db8:c::", "sourcePort": 1, "destination": "2001:db8:1::8", "destinationPort": 22, "action": "deny", "rule": null },
+    { "name": "just below the prefix", "protocol": 6, "source": "2001:db8:9:ffff:ffff:ffff:ffff:ffff", "sourcePort": 1, "destination": "2001:db8:1::8", "destinationPort": 22, "action": "deny", "rule": null },
+    { "name": "just above the zone", "protocol": 6, "source": "2001:db8:a::1", "sourcePort": 1, "destination": "2001:db8:1:1::", "destinationPort": 22, "action": "deny", "rule": null },
+    { "name": "earlier rule wins", "protocol": 6, "source": "2001:db8:a::1", "sourcePort": 1, "destination": "2001:db8:1::9", "destinationPort": 22, "action": "allow", "rule": "allow-v6-prefix" },
+    { "name": "IPv6 host", "protocol": 6, "source": "2001:db8:ffff::1", "sourcePort": 1, "destination": "2001:db8:1::9", "destinationPort": 443, "action": "deny", "rule": "deny-v6-host" },
+    { "name": "ICMP for IPv6", "protocol": 58, "source": "fe80::1", "destination": "2001:db8:1::8", "action": "allow", "rule": "allow-ping6" },
+    { "name": "ICMP for IPv4 is another protocol", "protocol": 1, "source": "203.0.113.1", "destination": "192.0.2.8", "action": "deny", "rule": null }
+  ]
+}

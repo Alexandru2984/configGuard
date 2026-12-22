@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 lake build ConfigGuard configguard tests Tests
 status=0
 pids=
-for suites in "addresses prefixes json rejected accepted evaluation golden" limits \
+for suites in "addresses prefixes json rejected accepted evaluation golden" limits limits-ipv6 \
     "import-samples import-rejected import-rules import-random-1 import-random-2" \
     "compare-samples compare-random-1 compare-random-2 compare-imports-1 compare-imports-2" compare-limits \
     conditional properties-1 properties-2 properties-3 properties-4; do

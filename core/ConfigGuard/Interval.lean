@@ -57,6 +57,9 @@ theorem nonempty_of_mem {x : Nat} {i : Interval} (h : x ∈ i) : i.nonempty = tr
   simp only [nonempty, decide_eq_true_eq]
   exact Nat.le_trans h.1 h.2
 
+/-- Whether the interval has a value in common with a union. -/
+def meets (i : Interval) (is : List Interval) : Bool := is.any fun j => (i.inter j).nonempty
+
 end Interval
 
 /-- Membership in a finite union of intervals. -/

@@ -4,8 +4,7 @@
 
 Not supported in schema version 1:
 
-- IPv6. Documents that contain IPv6 addresses are rejected. A firewall that also filters IPv6 needs a
-  separate review of those rules.
+- IPv6 extension headers. Only the protocol after them is modelled.
 - Connection state, such as "established" or "related". The [iptables import](iptables.md) looks at new
   connections only.
 - NAT, routing, network interfaces and traffic direction.
@@ -16,6 +15,8 @@ Not supported in schema version 1:
 
 ## Meaning of a report
 
+- A report is only about the address families that the policy names, by default IPv4. A firewall that
+  also filters IPv6 needs both, in one policy or in two.
 - A report is about the document, not about a device or a network.
 - "Holds" means that the invariant holds for every packet of the model, given the evaluation order
   defined in [policy-semantics.md](policy-semantics.md).
@@ -38,7 +39,8 @@ Not supported in schema version 1:
 
 A unit is roughly one operation on one box. Measured on the development server (10 virtual CPUs,
 shared with other services, one run each): a policy with 1000 random rules needed 1.6 million units
-and 0.9 seconds. Constructed worst cases reach the limit after 3 to 4 seconds. Whether a policy
+and 0.9 seconds. Constructed worst cases reach the limit after 3 to 4 seconds, and
+after 4 to 5 seconds with IPv6 addresses, which do not fit in a machine word. Whether a policy
 reaches the limit depends more on how its rules overlap than on their number.
 
 Every listed change costs 10,000 units, so a comparison lists at most 400. Comparing two versions with

@@ -20,10 +20,13 @@ private def optional {α : Type} (f : α → Json) : Option α → Json
   | none => .null
   | some a => f a
 
+private def families (fs : List Family) : Json := .ofList (fun f => .str f.key) fs
+
 def protocolName (n : Nat) : String :=
   if n = Protocol.tcp then "tcp"
   else if n = Protocol.udp then "udp"
   else if n = Protocol.icmp then "icmp"
+  else if n = Protocol.icmpv6 then "icmpv6"
   else s!"ip-{n}"
 
 /-- Ports are `null` for protocols that have none. -/
@@ -32,9 +35,9 @@ def packet (p : Packet) : Json :=
     if p.protocol = Protocol.tcp ∨ p.protocol = Protocol.udp then n else .null
   .obj #[
     ("protocol", protocolName p.protocol),
-    ("source", IPv4.render p.source),
+    ("source", Address.render p.source),
     ("sourcePort", port p.sourcePort),
-    ("destination", IPv4.render p.destination),
+    ("destination", Address.render p.destination),
     ("destinationPort", port p.destinationPort)]
 
 def evidence (e : Evidence) : Json := .obj #[
@@ -96,6 +99,7 @@ def report (r : Report) : Json := .obj #[
   ("policyName", r.policyName),
   ("policyDescription", r.policyDescription),
   ("partial", r.isPartial),
+  ("families", families r.families.list),
   ("defaultAction", r.defaultAction.name),
   ("complete", r.inconclusive.isEmpty),
   ("inconclusive", .ofList .str r.inconclusive),
@@ -124,6 +128,7 @@ def comparison (before after : Policy) (c : Comparison) : Json :=
   .obj #[
     ("engineVersion", engineVersion),
     ("schemaVersion", schemaVersion),
+    ("families", families before.families.list),
     ("before", version before),
     ("after", version after),
     ("complete", c.complete),
@@ -152,6 +157,8 @@ def summary (p : Policy) : Json := .obj #[
 
 /-- An imported policy, with what was chosen and what else could have been. -/
 def imported (i : Iptables.Imported) : Json := .obj #[
+  ("family", i.family.key),
+  ("families", families i.families),
   ("chain", i.chain),
   ("chains", .ofList .str i.chains),
   ("inInterface", i.input),

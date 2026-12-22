@@ -1,4 +1,4 @@
-import ConfigGuard.IPv4
+import ConfigGuard.Address
 import ConfigGuard.Json
 import ConfigGuard.Policy
 import Std.Data.HashSet
@@ -33,6 +33,8 @@ def boxesPerPolicy : Nat := 4096
 def idLength : Nat := 64
 def nameLength : Nat := 120
 def descriptionLength : Nat := 500
+/-- Longest address, range or reference to a zone. -/
+def addressLength : Nat := 100
 /-- Problems reported for one document. -/
 def issues : Nat := 50
 end Limits
@@ -165,7 +167,6 @@ private def oneOrMore {α : Type} (path : String) (f : String → Json → Decod
   | .arr _ => list path Limits.listEntries f j
   | _ => return (← f path j).map ([·])
 
-private def everyAddress : Interval := ⟨0, maxAddress⟩
 private def everyPort : Interval := ⟨0, maxPort⟩
 
 private def splitPair (separator s : String) : Option (String × String) :=
@@ -174,46 +175,39 @@ private def splitPair (separator s : String) : Option (String × String) :=
   | _ => none
 
 /-- An address, a prefix or a range. -/
-private def addressLiteral (path s : String) : Decoder (Option Interval) := do
-  if s.contains ':' then
-    return ← semantic path "ipv6_unsupported" "IPv6 is not supported by this schema version."
-  if let some (a, l) := splitPair "/" s then
-    let some addr := IPv4.parse a | return ← invalid
-    let some len := IPv4.parseDecimal 2 l | return ← invalid
-    if h : len ≤ 32 then
-      let cidr : IPv4.Cidr := ⟨addr, len, h⟩
-      if cidr.network ≠ addr then
-        return ← semantic path "cidr_host_bits_set"
-          s!"{quote s} has host bits set. Did you mean '{IPv4.render cidr.network}/{len}'?"
-      return some cidr.toInterval
-    return ← invalid
-  if let some (a, b) := splitPair "-" s then
-    let some lo := IPv4.parse a | return ← invalid
-    let some hi := IPv4.parse b | return ← invalid
+private def addressLiteral (fs : Families) (path s : String) : Decoder (Option Interval) := do
+  if let some c := Prefix.parse s then
+    unless fs.list.contains c.family do return ← undeclared c.family
+    if c.network ≠ c.addr then
+      return ← semantic path "cidr_host_bits_set" s!"{quote s} has host bits set. Did you mean \
+        '{Address.render (c.family.first + c.network)}/{c.len}'?"
+    return some c.toInterval
+  if let some (lo, hi) := Address.parseRange s then
+    unless fs.list.contains (Address.family lo) do return ← undeclared (Address.family lo)
     if hi < lo then
       return ← semantic path "inverted_range" s!"The range {quote s} ends before it starts."
     return some ⟨lo, hi⟩
-  let some addr := IPv4.parse s | invalid
-  return some (.single addr)
+  semantic path "invalid_address" s!"{quote s} is not an address, a prefix such as 10.0.0.0/8 or \
+    a range such as 10.0.0.1-10.0.0.9."
 where
-  invalid {α : Type} : Decoder (Option α) :=
-    semantic path "invalid_address"
-      s!"{quote s} is not an IPv4 address, prefix (a.b.c.d/n) or range (a.b.c.d-e.f.g.h)."
+  undeclared (f : Family) : Decoder (Option Interval) :=
+    semantic path "undeclared_family" s!"{quote s} is an {f.name} address, but the policy is not \
+      about {f.name}. The field 'families' of the policy says what it is about."
 
-private def address (zones : List Zone) (path : String) (j : Json) :
+private def address (fs : Families) (zones : List Zone) (path : String) (j : Json) :
     Decoder (Option (List Interval)) := do
-  let some s ← text path Limits.idLength.succ.succ j | return none
-  if s == "any" then return some [everyAddress]
+  let some s ← text path Limits.addressLength j | return none
+  if s == "any" then return some [fs.addresses]
   if let some name := s.dropPrefix? "zone:" then
     let name := name.toString
     match zones.find? (·.name == name) with
     | some z => return some z.addresses
     | none => semantic path "unknown_zone" s!"The zone {quote name} is not defined."
-  else return (← addressLiteral path s).map ([·])
+  else return (← addressLiteral fs path s).map ([·])
 
-private def addresses (zones : List Zone) (path : String) (j : Json) :
+private def addresses (fs : Families) (zones : List Zone) (path : String) (j : Json) :
     Decoder (Option (List Interval)) :=
-  return (← oneOrMore path (address zones) j).map List.flatten
+  return (← oneOrMore path (address fs zones) j).map List.flatten
 
 private def port (path : String) (j : Json) : Decoder (Option Interval) := do
   match j with
@@ -222,8 +216,8 @@ private def port (path : String) (j : Json) : Decoder (Option Interval) := do
   | .str s =>
     if s == "any" then return some everyPort
     let some (a, b) := splitPair "-" s | invalid
-    let some lo := IPv4.parseDecimal 5 a | invalid
-    let some hi := IPv4.parseDecimal 5 b | invalid
+    let some lo := parseDecimal 5 a | invalid
+    let some hi := parseDecimal 5 b | invalid
     if hi > maxPort then return ← invalid
     if hi < lo then
       return ← semantic path "inverted_range" s!"The range {quote s} ends before it starts."
@@ -247,25 +241,26 @@ private def protocol (path : String) (j : Json) : Decoder (Option Interval) := d
   | .str "tcp" => return some (.single Protocol.tcp)
   | .str "udp" => return some (.single Protocol.udp)
   | .str "icmp" => return some (.single Protocol.icmp)
+  | .str "icmpv6" => return some (.single Protocol.icmpv6)
   | .str s =>
     if let some (a, b) := splitPair "-" s then
-      if let (some lo, some hi) := (IPv4.parseDecimal 3 a, IPv4.parseDecimal 3 b) then
+      if let (some lo, some hi) := (parseDecimal 3 a, parseDecimal 3 b) then
         if lo ≤ hi && hi ≤ maxProtocol then return some ⟨lo, hi⟩
   | _ => pure ()
-  schema path "invalid_value" s!"Expected any, tcp, udp, icmp, a protocol number from 0 to \
-    {maxProtocol} or a range such as \"18-255\"."
+  schema path "invalid_value" s!"Expected any, tcp, udp, icmp, icmpv6, a protocol number \
+    from 0 to {maxProtocol} or a range such as \"18-255\"."
 
 private def matcherFields : List String :=
   ["protocol", "source", "destination", "sourcePorts", "destinationPorts"]
 
-private def matcher (zones : List Zone) (path : String) (j : Json) :
+private def matcher (fs : Families) (zones : List Zone) (path : String) (j : Json) :
     Decoder (Option Matcher) := do
   let some protocolField := j.field? "protocol" | return none
   let some sourceField := j.field? "source" | return none
   let some destinationField := j.field? "destination" | return none
   let protocols? ← oneOrMore s!"{path}/protocol" protocol protocolField
-  let source? ← addresses zones s!"{path}/source" sourceField
-  let destination? ← addresses zones s!"{path}/destination" destinationField
+  let source? ← addresses fs zones s!"{path}/source" sourceField
+  let destination? ← addresses fs zones s!"{path}/destination" destinationField
   let sourcePorts? ← ports path "sourcePorts" j
   let destinationPorts? ← ports path "destinationPorts" j
   let some protocols := protocols? | return none
@@ -276,6 +271,10 @@ private def matcher (zones : List Zone) (path : String) (j : Json) :
       "Ports can only be used when every listed protocol is \"tcp\" or \"udp\"."
   let some source := source? | return none
   let some destination := destination? | return none
+  -- Otherwise an invariant about it would hold for no good reason.
+  unless fs.list.any fun f => f.addresses.meets source && f.addresses.meets destination do
+    return ← semantic path "family_mismatch" "The source and the destination have no address \
+      family in common, so no packet matches."
   let some sourcePorts := sourcePorts? | return none
   let some destinationPorts := destinationPorts? | return none
   let m : Matcher := { protocols, source, destination, sourcePorts, destinationPorts }
@@ -284,14 +283,14 @@ private def matcher (zones : List Zone) (path : String) (j : Json) :
       s!"The combinations of protocols, addresses and ports exceed {Limits.boxesPerMatcher}."
   else return some m
 
-private def zone (path : String) (j : Json) : Decoder (Option Zone) := do
+private def zone (fs : Families) (path : String) (j : Json) : Decoder (Option Zone) := do
   let some j ← object path ["name", "trust", "addresses"] ["name", "trust", "addresses"] j
     | return none
   let name? ← identifier s!"{path}/name" (j.field? "name" |>.getD .null)
   let trust? ← choice s!"{path}/trust"
     [("untrusted", Trust.untrusted), ("restricted", .restricted), ("trusted", .trusted)]
     (j.field? "trust" |>.getD .null)
-  let addresses? ← addresses [] s!"{path}/addresses" (j.field? "addresses" |>.getD .null)
+  let addresses? ← addresses fs [] s!"{path}/addresses" (j.field? "addresses" |>.getD .null)
   let some name := name? | return none
   let some trust := trust? | return none
   let some addresses := addresses? | return none
@@ -305,7 +304,7 @@ private def priority (path : String) (j : Json) : Decoder (Option (Option Nat)) 
     else schema s!"{path}/priority" "invalid_value" "Expected an integer from 0 to 1000000."
   | some _ => schema s!"{path}/priority" "wrong_type" "Expected an integer."
 
-private def rule (zones : List Zone) (path : String) (j : Json) :
+private def rule (fs : Families) (zones : List Zone) (path : String) (j : Json) :
     Decoder (Option (Option Nat × Rule)) := do
   let some j ← object path (["id", "description", "priority", "action", "conditional",
       "condition"] ++ matcherFields)
@@ -316,7 +315,7 @@ private def rule (zones : List Zone) (path : String) (j : Json) :
   let action? ← action s!"{path}/action" (j.field? "action" |>.getD .null)
   let conditional? ← optionalFlag path "conditional" j
   let condition? ← optionalText path "condition" Limits.descriptionLength j
-  let matcher? ← matcher zones path j
+  let matcher? ← matcher fs zones path j
   let some id := id? | return none
   let some description := description? | return none
   let some priority := priority? | return none
@@ -332,7 +331,7 @@ private def rule (zones : List Zone) (path : String) (j : Json) :
 private def severity (path : String) : Json → Decoder (Option Severity) :=
   choice path ([Severity.low, .medium, .high, .critical].map fun s => (s.name, s))
 
-private def invariant (zones : List Zone) (path : String) (j : Json) :
+private def invariant (fs : Families) (zones : List Zone) (path : String) (j : Json) :
     Decoder (Option Invariant) := do
   let some j ← object path (["id", "description", "expect", "severity"] ++ matcherFields)
     ["id", "expect", "protocol", "source", "destination"] j | return none
@@ -342,7 +341,7 @@ private def invariant (zones : List Zone) (path : String) (j : Json) :
   let severity? ← match j.field? "severity" with
     | none => pure (some Severity.high)
     | some v => severity s!"{path}/severity" v
-  let matcher? ← matcher zones path j
+  let matcher? ← matcher fs zones path j
   let some id := id? | return none
   let some description := description? | return none
   let some expect := expect? | return none
@@ -350,12 +349,12 @@ private def invariant (zones : List Zone) (path : String) (j : Json) :
   let some matcher := matcher? | return none
   return some { id, description, matcher, expect, severity }
 
-private def query (zones : List Zone) (path : String) (j : Json) : Decoder (Option Query) := do
+private def query (fs : Families) (zones : List Zone) (path : String) (j : Json) : Decoder (Option Query) := do
   let some j ← object path (["id", "description"] ++ matcherFields)
     ["id", "protocol", "source", "destination"] j | return none
   let id? ← identifier s!"{path}/id" (j.field? "id" |>.getD .null)
   let description? ← optionalText path "description" Limits.descriptionLength j
-  let matcher? ← matcher zones path j
+  let matcher? ← matcher fs zones path j
   let some id := id? | return none
   let some description := description? | return none
   let some matcher := matcher? | return none
@@ -382,24 +381,36 @@ private def order (rules : List (Option Nat × Rule)) : Decoder (List Rule) := d
   unique "/rules" "priority" "duplicate_priority" (prioritized.map fun (p, _) => toString p)
   return (orderByPriority prioritized).map (·.2)
 
+/-- What the policy is about: IPv4, unless it says something else. -/
+private def families (j : Json) : Decoder (Option Families) := do
+  let some value := j.field? "families" | return some .ipv4
+  let options := [Family.ipv4, .ipv6].map fun f => (f.key, f)
+  let some fs ← oneOrMore "/families" (choice · options) value | return none
+  match fs with
+  | [.ipv4] => return some .ipv4
+  | [.ipv6] => return some .ipv6
+  | [.ipv4, .ipv6] | [.ipv6, .ipv4] => return some .both
+  | _ => semantic "/families" "duplicate_family" "Every family can only be listed once."
+
 private def policy (j : Json) : Decoder (Option Policy) := do
   let some version := j.field? "schemaVersion"
     | schema "" "missing_field" "The field 'schemaVersion' is required."
   unless version == .num schemaVersion do
     return ← schema "/schemaVersion" "unsupported_schema_version"
       s!"This version supports schemaVersion {schemaVersion}."
-  let some j ← object "" ["schemaVersion", "name", "description", "defaultAction", "partial",
-      "zones", "rules", "invariants", "queries"] ["name", "defaultAction", "rules"] j | return none
+  let some j ← object "" ["schemaVersion", "name", "description", "families", "defaultAction",
+      "partial", "zones", "rules", "invariants", "queries"] ["name", "defaultAction", "rules"] j | return none
   let name? ← text "/name" Limits.nameLength (j.field? "name" |>.getD .null)
   let description? ← optionalText "" "description" Limits.descriptionLength j
   let partial? ← optionalFlag "" "partial" j
   let default? ← action "/defaultAction" (j.field? "defaultAction" |>.getD .null)
-  -- Without zones every reference to one would be reported too, which hides the real problem.
-  let some zones ← optionalList "" "zones" Limits.zones zone j | return none
+  -- Without these, everything that depends on them would be reported, which hides the real problem.
+  let some fs ← families j | return none
+  let some zones ← optionalList "" "zones" Limits.zones (zone fs) j | return none
   unique "/zones" "name" "duplicate_name" (zones.map (·.name))
-  let rules? ← list "/rules" Limits.rules (rule zones) (j.field? "rules" |>.getD .null)
-  let invariants? ← optionalList "" "invariants" Limits.invariants (invariant zones) j
-  let queries? ← optionalList "" "queries" Limits.queries (query zones) j
+  let rules? ← list "/rules" Limits.rules (rule fs zones) (j.field? "rules" |>.getD .null)
+  let invariants? ← optionalList "" "invariants" Limits.invariants (invariant fs zones) j
+  let queries? ← optionalList "" "queries" Limits.queries (query fs zones) j
   let some rules := rules? | return none
   unique "/rules" "id" "duplicate_id" (rules.map (·.2.id))
   let ordered ← order rules
@@ -416,7 +427,18 @@ private def policy (j : Json) : Decoder (Option Policy) := do
   let some isPartial := partial? | return none
   let some defaultAction := default? | return none
   return some {
-    name, description, defaultAction, zones, rules := ordered, invariants, queries, isPartial }
+    name, description, families := fs, defaultAction, zones, rules := ordered, invariants, queries
+    isPartial }
+
+end Decode
+
+/-- Why two policies cannot be compared, if they cannot. -/
+def incomparable (before after : Policy) : Option Issue :=
+  if before.families = after.families then none
+  else some { kind := .semantic, code := "different_families", path := "/after/families"
+              message := "Both versions must be about the same address families." }
+
+namespace Decode
 
 /-- An object with two versions of a policy. -/
 private def versions (j : Json) : Decoder (Option (Policy × Policy)) := do
@@ -430,6 +452,7 @@ private def versions (j : Json) : Decoder (Option (Policy × Policy)) := do
   let after? ← read "after"
   let some before := before? | return none
   let some after := after? | return none
+  if let some i := incomparable before after then report i.kind i.path i.code i.message
   return some (before, after)
 
 /-- An object in which every value is a string. -/

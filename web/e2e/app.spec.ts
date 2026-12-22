@@ -71,7 +71,7 @@ test("analyzes iptables rules, line by line and per interface @phone", async ({ 
   await analyze(page);
   await expect(page.getByText(/from eth0 to docker0/)).toBeVisible();
   await page.getByLabel("New connections in chain").selectOption("INPUT");
-  await expect(page.getByText(/New connections to this host/)).toBeVisible();
+  await expect(page.getByText(/New IPv4 connections to this host/)).toBeVisible();
   await expect(page.getByLabel("leaving on")).toHaveCount(0);
   await page.getByLabel("New connections in chain").selectOption("FORWARD");
   await expect(page.getByText("Every rule for this traffic is used")).toBeVisible();

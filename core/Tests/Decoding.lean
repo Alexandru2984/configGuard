@@ -21,6 +21,10 @@ private def rule (fields : List (String × String)) : String :=
 private def withRule (fields : List (String × String)) : String :=
   document [("rules", s!"[{rule fields}]")]
 
+/-- A policy about both families. -/
+private def withBoth (fields : List (String × String)) : String :=
+  document [("families", "[\"ipv4\",\"ipv6\"]"), ("rules", s!"[{rule fields}]")]
+
 private def many (n : Nat) (f : Nat → String) : String :=
   "[" ++ ",".intercalate ((List.range n).map f) ++ "]"
 
@@ -70,7 +74,21 @@ def rejected : TestM Unit := do
     (withRule [("source", "null")], "wrong_type", "/rules/0/source"),
     (withRule [("source", "\"zone:nope\"")], "unknown_zone", "/rules/0/source"),
     (withRule [("source", "\"example.com\"")], "invalid_address", "/rules/0/source"),
-    (withRule [("source", "\"2001:db8::/32\"")], "ipv6_unsupported", "/rules/0/source"),
+    (withRule [("source", "\"2001:db8::/32\"")], "undeclared_family", "/rules/0/source"),
+    (withRule [("source", "\"::1-::2\"")], "undeclared_family", "/rules/0/source"),
+    (document [("families", "\"ipv6\""), ("rules", s!"[{rule [("source", "\"10.0.0.1\"")]}]")],
+      "undeclared_family", "/rules/0/source"),
+    (document [("families", "[]")], "empty_list", "/families"),
+    (document [("families", "\"ipv5\"")], "invalid_value", "/families"),
+    (document [("families", "[\"ipv4\",6]")], "invalid_value", "/families/1"),
+    (document [("families", "[\"ipv6\",\"ipv6\"]")], "duplicate_family", "/families"),
+    (withBoth [("source", "\"10.0.0.1\""), ("destination", "\"::1\"")], "family_mismatch", "/rules/0"),
+    (withBoth [("source", "[\"10.0.0.1\",\"10.0.0.2\"]"), ("destination", "\"::/0\"")],
+      "family_mismatch", "/rules/0"),
+    (withBoth [("source", "\"2001:db8::1/64\"")], "cidr_host_bits_set", "/rules/0/source"),
+    (withBoth [("source", "\"::9-::1\"")], "inverted_range", "/rules/0/source"),
+    (withBoth [("source", "\"10.0.0.1-::1\"")], "invalid_address", "/rules/0/source"),
+    (withBoth [("source", "\"fe80::1%eth0\"")], "invalid_address", "/rules/0/source"),
     (withRule [("source", "[\"any\",\"10.0.0.1/24\"]")], "cidr_host_bits_set", "/rules/0/source/1"),
     (withRule [("source", "\"10.0.0.0/33\"")], "invalid_address", "/rules/0/source"),
     (withRule [("source", "\"10.0.0.0/08\"")], "invalid_address", "/rules/0/source"),
@@ -127,6 +145,30 @@ def accepted : TestM Unit := do
     (some { base with protocols := [⟨0, 255⟩, ⟨1, 1⟩] })
   equal "protocol numbers" (matcher [("protocol", "[47,\"7-16\"]")])
     (some { base with protocols := [⟨47, 47⟩, ⟨7, 16⟩] })
+  let sources (families source : String) : Option (List Interval) :=
+    match readPolicy (document [("families", families),
+        ("rules", s!"[{rule [("source", source)]}]")]).toUTF8 with
+    | .ok { rules := [r], .. } => some r.matcher.source
+    | _ => none
+  equal "any IPv4 address" (sources "[\"ipv4\"]" "\"any\"") (some [⟨0, 4294967295⟩])
+  equal "any IPv6 address" (sources "\"ipv6\"" "\"any\"") (some [⟨firstIPv6, maxAddress⟩])
+  equal "any address" (sources "[\"ipv6\",\"ipv4\"]" "\"any\"") (some [⟨0, maxAddress⟩])
+  equal "addresses of both families" (sources "[\"ipv4\",\"ipv6\"]" "[\"0.0.0.0/0\",\"::1-::2\"]")
+    (some [⟨0, 4294967295⟩, ⟨firstIPv6 + 1, firstIPv6 + 2⟩])
+  equal "ICMP for IPv6" (matcher [("protocol", "\"icmpv6\"")]) (some { base with protocols := [⟨58, 58⟩] })
+  let zone := "".pushn 'z' Limits.idLength
+  equal "long zone name" ((readPolicy (document [
+      ("zones", s!"[\{\"name\":\"{zone}\",\"trust\":\"trusted\",\"addresses\":\"any\"}]"),
+      ("rules", s!"[{rule [("source", s!"\"zone:{zone}\"")]}]")]).toUTF8).toOption.isSome) true
+  -- A rule that allows one family completely is worth a warning, even if the other is restricted.
+  let broad (rules : List (String × String)) : List String :=
+    match readPolicy (withBoth rules).toUTF8 with
+    | .ok p => (analyze p).findings.filterMap fun f =>
+        if f.code == "allow_everything" then some f.title else none
+    | .error issues => issues.toList.map (·.code)
+  equal "allows everything" (broad [("protocol", "\"any\"")]) ["Rule 'r' allows all traffic"]
+  equal "allows one family" (broad [("protocol", "\"any\""), ("destination", "[\"::/0\",\"10.0.0.1\"]")])
+    ["Rule 'r' allows all IPv6 traffic"]
   let conditional (value : String) : Option Bool :=
     match readPolicy (withRule [("conditional", value)]).toUTF8 with
     | .ok { rules := [r], .. } => some r.conditional
@@ -142,6 +184,8 @@ def accepted : TestM Unit := do
   equal "problems in versions"
     (versions s!"\{\"before\": {document [("rules", "1")]}, \"after\": {document [("name", "1")]}}")
     [("wrong_type", "/before/rules"), ("wrong_type", "/after/name")]
+  equal "different families" (versions s!"\{\"before\": {named "a"}, \"after\": \
+    {document [("families", "\"ipv6\"")]}}") [("different_families", "/after/families")]
   equal "missing version" (versions s!"\{\"before\": {named "a"}}") [("missing_field", "")]
   equal "large versions" (versions ("".pushn ' ' (Limits.comparisonBytes + 1)))
     [("document_too_large", "")]

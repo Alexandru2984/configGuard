@@ -43,8 +43,9 @@ def ways (default action : Action) (before : List Rule) : List Rule → List Way
     let rest := ways default action (r :: before) rules
     if r.action = action then (before, some r) :: rest else rest
 
-def matcherOf : Option Rule → Matcher
-  | none => .everything
+/-- What a deciding rule matches. The default action can decide any packet of the families. -/
+def matcherOf (fs : Families) : Option Rule → Matcher
+  | none => .everything fs
   | some r => r.matcher
 
 /-- The conditions that hold when both rules decide a packet. -/
@@ -56,9 +57,9 @@ def taken (known : List Key) (m : Matcher) (rules : List Rule) : Bool :=
   rules.any fun r => decide (r.matcher = m) && certain known r
 
 /-- Looks for a packet that is decided in both ways at once. -/
-def overlap (fuel : Nat) (x y : Way) : Nat × Search :=
-  let mx := matcherOf x.2
-  let my := matcherOf y.2
+def overlap (fs : Families) (fuel : Nat) (x y : Way) : Nat × Search :=
+  let mx := matcherOf fs x.2
+  let my := matcherOf fs y.2
   let known := conditionsOf x.2 y.2
   let scan := (x.1.length + y.1.length) / 8 + 1
   if fuel < scan then (0, .exhausted)
@@ -91,28 +92,28 @@ deriving Inhabited
 def differenceCost : Nat := 10000
 
 /-- The packets that are allowed in the way `x` and denied in one of the given ways. -/
-def deniedElsewhere (fuel : Nat) (x : Way) : List Way → Differences
+def deniedElsewhere (fs : Families) (fuel : Nat) (x : Way) : List Way → Differences
   | [] => { fuel }
   | y :: ys =>
     if fuel = 0 then { fuel, complete := false }
-    else match overlap fuel x y with
+    else match overlap fs fuel x y with
       | (fuel, .found p) =>
-        let rest := deniedElsewhere (fuel - differenceCost) x ys
+        let rest := deniedElsewhere fs (fuel - differenceCost) x ys
         { rest with list := ⟨p, x.2, y.2⟩ :: rest.list }
-      | (fuel, .absent) => deniedElsewhere fuel x ys
-      | (fuel, .exhausted) => { deniedElsewhere fuel x ys with complete := false }
+      | (fuel, .absent) => deniedElsewhere fs fuel x ys
+      | (fuel, .exhausted) => { deniedElsewhere fs fuel x ys with complete := false }
 
 /-- The packets that are allowed in one of the given ways and denied by `rules`. -/
-def allowedOnly (default : Action) (rules : List Rule) (fuel : Nat) : List Way → Differences
+def allowedOnly (fs : Families) (default : Action) (rules : List Rule) (fuel : Nat) : List Way → Differences
   | [] => { fuel }
   | x :: xs =>
-    let m := matcherOf x.2
+    let m := matcherOf fs x.2
     let cost := m.relevantCost x.1 + m.relevantCost rules
     if fuel < cost then { fuel := 0, complete := false }
     else
-      let first := deniedElsewhere (fuel - cost) (m.relevant x.1, x.2)
+      let first := deniedElsewhere fs (fuel - cost) (m.relevant x.1, x.2)
         (ways default .deny [] (m.relevant rules))
-      let rest := allowedOnly default rules first.fuel xs
+      let rest := allowedOnly fs default rules first.fuel xs
       { fuel := rest.fuel, list := first.list ++ rest.list
         complete := first.complete && rest.complete }
 
@@ -136,16 +137,19 @@ structure Comparison where
 deriving Inhabited
 
 open Compare in
+/-- Compares two policies about the same families. -/
 def comparePolicies (fuel : Nat) (before after : Policy) : Comparison :=
-  let gained := allowedOnly before.defaultAction before.rules fuel
+  let gained := allowedOnly before.families before.defaultAction before.rules fuel
     (ways after.defaultAction .allow [] after.rules)
-  let lost := allowedOnly after.defaultAction after.rules gained.fuel
+  let lost := allowedOnly before.families after.defaultAction after.rules gained.fuel
     (ways before.defaultAction .allow [] before.rules)
   { fuel := lost.fuel, complete := gained.complete && lost.complete
     changes := gained.list.map (fun d => ⟨d.packet, d.deniedBy, d.allowedBy, .allow⟩) ++
       lost.list.map fun d => ⟨d.packet, d.allowedBy, d.deniedBy, .deny⟩ }
 
 namespace Compare
+
+variable {fs : Families}
 
 /-- No rule that certainly applies matches the packet. -/
 private def Clear (known : List Key) (rules : List Rule) (p : Packet) : Prop :=
@@ -248,19 +252,24 @@ private theorem exists_way {default action : Action} {known : List Key} {p : Pac
       · exact List.mem_cons_of_mem _ hmem
       · exact hmem
 
-private theorem matcherOf_matches {d : Option Rule} {p : Packet} (hp : p.WellFormed) :
-    (matcherOf d).Matches p ↔ ∀ r ∈ d, r.matcher.Matches p := by
+private theorem matches_of_matcherOf {d : Option Rule} {p : Packet}
+    (h : (matcherOf fs d).Matches p) : ∀ r ∈ d, r.matcher.Matches p := by
+  rintro r ⟨⟩
+  exact h
+
+private theorem matcherOf_matches {d : Option Rule} {p : Packet} (hp : p.WellFormed)
+    (hf : fs.Has p) (h : ∀ r ∈ d, r.matcher.Matches p) : (matcherOf fs d).Matches p := by
   cases d with
-  | none => simp [matcherOf, Matcher.test_iff.mp (Matcher.everything_test hp)]
-  | some r => simp [matcherOf]
+  | none => exact Matcher.test_iff.mp (Matcher.everything_test hp hf)
+  | some r => exact h r rfl
 
 private theorem mem_undecided_both {known : List Key} {x y : Way} {fuel : Nat} {s : Region}
     {p : Packet} (h : (undecided fuel ((x.1 ++ y.1).filter (certain known))
-      ((matcherOf x.2).inter (matcherOf y.2))).2 = some s) :
-    s.Mem p.toPoint ↔ p.WellFormed ∧ ((matcherOf x.2).Matches p ∧ (matcherOf y.2).Matches p) ∧
+      ((matcherOf fs x.2).inter (matcherOf fs y.2))).2 = some s) :
+    s.Mem p.toPoint ↔ p.WellFormed ∧ ((matcherOf fs x.2).Matches p ∧ (matcherOf fs y.2).Matches p) ∧
       Clear known x.1 p ∧ Clear known y.1 p := by
-  have hi : ((matcherOf x.2).inter (matcherOf y.2)).Matches p ↔
-      (matcherOf x.2).Matches p ∧ (matcherOf y.2).Matches p := by
+  have hi : ((matcherOf fs x.2).inter (matcherOf fs y.2)).Matches p ↔
+      (matcherOf fs x.2).Matches p ∧ (matcherOf fs y.2).Matches p := by
     rw [← Matcher.test_iff, Matcher.test_inter, Bool.and_eq_true, Matcher.test_iff,
       Matcher.test_iff]
   rw [mem_undecided h, hi, and_assoc]
@@ -273,8 +282,8 @@ private theorem mem_undecided_both {known : List Key} {x y : Way} {fuel : Nat} {
     · exact h2 q hq hc
 
 private theorem overlap_found {fuel : Nat} {x y : Way} {p : Packet}
-    (h : (overlap fuel x y).2 = .found p) :
-    p.WellFormed ∧ ((matcherOf x.2).Matches p ∧ (matcherOf y.2).Matches p) ∧
+    (h : (overlap fs fuel x y).2 = .found p) :
+    p.WellFormed ∧ ((matcherOf fs x.2).Matches p ∧ (matcherOf fs y.2).Matches p) ∧
       Clear (conditionsOf x.2 y.2) x.1 p ∧ Clear (conditionsOf x.2 y.2) y.1 p := by
   simp only [overlap] at h
   repeat' split at h
@@ -289,8 +298,8 @@ private theorem not_taken {known : List Key} {m : Matcher} {rules : List Rule} {
   exact hc r hr hk hm
 
 private theorem overlap_absent {fuel : Nat} {x y : Way} {p : Packet}
-    (h : (overlap fuel x y).2 = .absent) (hp : p.WellFormed)
-    (hx : (matcherOf x.2).Matches p) (hy : (matcherOf y.2).Matches p)
+    (h : (overlap fs fuel x y).2 = .absent) (hp : p.WellFormed)
+    (hx : (matcherOf fs x.2).Matches p) (hy : (matcherOf fs y.2).Matches p)
     (cx : Clear (conditionsOf x.2 y.2) x.1 p) (cy : Clear (conditionsOf x.2 y.2) y.1 p) : False := by
   simp only [overlap, not_taken cx hy, not_taken cy hx] at h
   repeat' split at h
@@ -300,15 +309,15 @@ private theorem overlap_absent {fuel : Nat} {x y : Way} {p : Packet}
     ((mem_undecided_both (by rw [heq])).mpr ⟨hp, ⟨hx, hy⟩, cx, cy⟩)
 
 private theorem deniedElsewhere_sound {fuel : Nat} {x : Way} {ys : List Way} {d : Difference}
-    (h : d ∈ (deniedElsewhere fuel x ys).list) :
+    (h : d ∈ (deniedElsewhere fs fuel x ys).list) :
     ∃ y ∈ ys, d.allowedBy = x.2 ∧ d.deniedBy = y.2 ∧
-      ∃ fuel, (overlap fuel x y).2 = .found d.packet := by
+      ∃ fuel, (overlap fs fuel x y).2 = .found d.packet := by
   induction ys generalizing fuel with
   | nil => simp [deniedElsewhere] at h
   | cons y ys ih =>
-    have later {fuel : Nat} (h : d ∈ (deniedElsewhere fuel x ys).list) :
+    have later {fuel : Nat} (h : d ∈ (deniedElsewhere fs fuel x ys).list) :
         ∃ z ∈ y :: ys, d.allowedBy = x.2 ∧ d.deniedBy = z.2 ∧
-          ∃ fuel, (overlap fuel x z).2 = .found d.packet := by
+          ∃ fuel, (overlap fs fuel x z).2 = .found d.packet := by
       obtain ⟨z, hz, h⟩ := ih h
       exact ⟨z, List.mem_cons_of_mem _ hz, h⟩
     rw [deniedElsewhere] at h
@@ -323,10 +332,10 @@ private theorem deniedElsewhere_sound {fuel : Nat} {x : Way} {ys : List Way} {d 
       · exact later h
 
 private theorem deniedElsewhere_complete {fuel : Nat} {x y : Way} {ys : List Way} {p : Packet}
-    (h : (deniedElsewhere fuel x ys).complete = true) (hy : y ∈ ys) (hp : p.WellFormed)
-    (mx : (matcherOf x.2).Matches p) (my : (matcherOf y.2).Matches p)
+    (h : (deniedElsewhere fs fuel x ys).complete = true) (hy : y ∈ ys) (hp : p.WellFormed)
+    (mx : (matcherOf fs x.2).Matches p) (my : (matcherOf fs y.2).Matches p)
     (cx : Clear (conditionsOf x.2 y.2) x.1 p) (cy : Clear (conditionsOf x.2 y.2) y.1 p) :
-    ∃ d ∈ (deniedElsewhere fuel x ys).list, d.allowedBy = x.2 ∧ d.deniedBy = y.2 := by
+    ∃ d ∈ (deniedElsewhere fs fuel x ys).list, d.allowedBy = x.2 ∧ d.deniedBy = y.2 := by
   induction ys generalizing fuel with
   | nil => simp at hy
   | cons z ys ih =>
@@ -369,7 +378,7 @@ private theorem decider_relevant {holds : Key → Bool} {m : Matcher} {rules : L
 
 private theorem allowedOnly_sound {default default' : Action} {rules rules' : List Rule}
     {xs : List Way} (hxs : ∀ x ∈ xs, x ∈ ways default .allow [] rules) {fuel : Nat}
-    {d : Difference} (h : d ∈ (allowedOnly default' rules' fuel xs).list) :
+    {d : Difference} (h : d ∈ (allowedOnly fs default' rules' fuel xs).list) :
     d.packet.WellFormed ∧ actionOf default d.allowedBy = .allow ∧
       actionOf default' d.deniedBy = .deny ∧ ∃ holds,
         decider holds rules d.packet = d.allowedBy ∧
@@ -386,8 +395,8 @@ private theorem allowedOnly_sound {default default' : Action} {rules rules' : Li
         simp only at ha mx my cx cy
         rw [clear_relevant mx] at cx
         obtain ⟨_, dx, ax⟩ := of_mem_ways (hxs x List.mem_cons_self) cx
-          ((matcherOf_matches hp).mp mx)
-        obtain ⟨_, dy, ay⟩ := of_mem_ways hy cy ((matcherOf_matches hp).mp my)
+          (matches_of_matcherOf mx)
+        obtain ⟨_, dy, ay⟩ := of_mem_ways hy cy (matches_of_matcherOf my)
         have known {r : Rule} (hr : r ∈ x.2 ∨ r ∈ y.2) :
             certain (conditionsOf x.2 y.2) r = true := by
           cases hc : r.conditional with
@@ -418,16 +427,16 @@ private theorem decider_matches {holds : Key → Bool} {rules : List Rule} {p : 
     · exact ih
 
 private theorem allowedOnly_complete {default' : Action} {rules rules' b : List Rule}
-    {holds : Key → Bool} {p : Packet} (hp : p.WellFormed)
+    {holds : Key → Bool} {p : Packet} (hp : p.WellFormed) (hf : fs.Has p)
     (hk : ∀ k ∈ conditionsOf (decider holds rules p) (decider holds rules' p), holds k = true)
     (cb : Clear (conditionsOf (decider holds rules p) (decider holds rules' p)) b p)
     (hd : actionOf default' (decider holds rules' p) = .deny) {fuel : Nat} {xs : List Way}
     (hmem : (b, decider holds rules p) ∈ xs)
-    (h : (allowedOnly default' rules' fuel xs).complete = true) :
-    ∃ d ∈ (allowedOnly default' rules' fuel xs).list,
+    (h : (allowedOnly fs default' rules' fuel xs).complete = true) :
+    ∃ d ∈ (allowedOnly fs default' rules' fuel xs).list,
       d.allowedBy = decider holds rules p ∧ d.deniedBy = decider holds rules' p := by
-  have matched (rules : List Rule) : (matcherOf (decider holds rules p)).Matches p :=
-    (matcherOf_matches hp).mpr fun r hr => (decider_matches r hr).1
+  have matched (rules : List Rule) : (matcherOf fs (decider holds rules p)).Matches p :=
+    matcherOf_matches hp hf fun r hr => (decider_matches r hr).1
   induction xs generalizing fuel with
   | nil => simp at hmem
   | cons x xs ih =>
@@ -441,7 +450,7 @@ private theorem allowedOnly_complete {default' : Action} {rules rules' b : List 
       · have mx := matched rules
         have hr := decider_relevant (holds := holds) (rules := rules') mx
         have hdec := decides_of_decider (p := p)
-          (rules := (matcherOf (decider holds rules p)).relevant rules') hk
+          (rules := (matcherOf fs (decider holds rules p)).relevant rules') hk
         rw [hr] at hdec
         obtain ⟨c, hc, cc⟩ := exists_way (before := []) (by simp [Clear]) hdec hd
         obtain ⟨d, hd, h⟩ := deniedElsewhere_complete h.1 hc hp mx (matched rules')
@@ -451,11 +460,11 @@ private theorem allowedOnly_complete {default' : Action} {rules rules' b : List 
         exact ⟨d, List.mem_append_right _ hd, h⟩
 
 private theorem missing_none {default default' : Action} {rules rules' : List Rule}
-    {holds : Key → Bool} {p : Packet} (hp : p.WellFormed) {fuel : Nat}
+    {holds : Key → Bool} {p : Packet} (hp : p.WellFormed) (hf : fs.Has p) {fuel : Nat}
     (ha : actionOf default (decider holds rules p) = .allow)
     (hd : actionOf default' (decider holds rules' p) = .deny)
-    (h : (allowedOnly default' rules' fuel (ways default .allow [] rules)).complete = true) :
-    ∃ d ∈ (allowedOnly default' rules' fuel (ways default .allow [] rules)).list,
+    (h : (allowedOnly fs default' rules' fuel (ways default .allow [] rules)).complete = true) :
+    ∃ d ∈ (allowedOnly fs default' rules' fuel (ways default .allow [] rules)).list,
       d.allowedBy = decider holds rules p ∧ d.deniedBy = decider holds rules' p := by
   have hk : ∀ k ∈ conditionsOf (decider holds rules p) (decider holds rules' p),
       holds k = true := by
@@ -465,7 +474,7 @@ private theorem missing_none {default default' : Action} {rules rules' : List Ru
     · exact (decider_matches r hr).2 hc
   obtain ⟨b, hb, cb⟩ := exists_way (before := []) (by simp [Clear])
     (decides_of_decider (rules := rules) (p := p) hk) ha
-  exact allowedOnly_complete hp hk cb hd hb h
+  exact allowedOnly_complete hp hf hk cb hd hb h
 
 end Compare
 
@@ -495,10 +504,10 @@ theorem comparePolicies_sound {c : Change} (h : c ∈ (comparePolicies fuel befo
 
 /--
 No change is missing from a complete comparison: whenever some possibility makes the versions decide
-some packet differently, the pair of rules that do so is listed.
+some packet of the families differently, the pair of rules that do so is listed.
 -/
 theorem comparePolicies_complete (h : (comparePolicies fuel before after).complete = true)
-    (holds : Key → Bool) {p : Packet} (hp : p.WellFormed)
+    (holds : Key → Bool) {p : Packet} (hp : p.WellFormed) (hf : before.families.Has p)
     (hd : actionOf before.defaultAction (decider holds before.rules p) ≠
       actionOf after.defaultAction (decider holds after.rules p)) :
     ∃ c ∈ (comparePolicies fuel before after).changes,
@@ -508,21 +517,21 @@ theorem comparePolicies_complete (h : (comparePolicies fuel before after).comple
   cases hb : actionOf before.defaultAction (decider holds before.rules p) <;>
     cases ha : actionOf after.defaultAction (decider holds after.rules p) <;>
     simp only [hb, ha, ne_eq, not_true_eq_false] at hd
-  · obtain ⟨d, hd, h1, h2⟩ := Compare.missing_none hp hb ha h.2
+  · obtain ⟨d, hd, h1, h2⟩ := Compare.missing_none hp hf hb ha h.2
     exact ⟨_, Or.inr ⟨d, hd, rfl⟩, h1, h2⟩
-  · obtain ⟨d, hd, h1, h2⟩ := Compare.missing_none hp ha hb h.1
+  · obtain ⟨d, hd, h1, h2⟩ := Compare.missing_none hp hf ha hb h.1
     exact ⟨_, Or.inl ⟨d, hd, rfl⟩, h2, h1⟩
 
-/-- A complete comparison without changes: the versions decide every packet alike. -/
+/-- A complete comparison without changes: the versions decide every packet of the families alike. -/
 theorem comparePolicies_same (h : (comparePolicies fuel before after).complete = true)
     (hn : (comparePolicies fuel before after).changes = []) (holds : Key → Bool) {p : Packet}
-    (hp : p.WellFormed) :
+    (hp : p.WellFormed) (hf : before.families.Has p) :
     evaluate before.defaultAction (resolve (fun r => holds r.key) before.rules) p =
       evaluate after.defaultAction (resolve (fun r => holds r.key) after.rules) p := by
   rw [evaluate_resolve_eq, evaluate_resolve_eq]
   apply Classical.byContradiction
   intro hd
-  obtain ⟨c, hc, _⟩ := comparePolicies_complete h holds hp hd
+  obtain ⟨c, hc, _⟩ := comparePolicies_complete h holds hp hf hd
   simp [hn] at hc
 
 end

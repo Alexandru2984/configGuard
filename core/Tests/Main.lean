@@ -17,7 +17,7 @@ def main (args : List String) : IO UInt32 := do
   let suites : List (String × TestM Unit) := [
     ("addresses", addresses), ("prefixes", prefixes), ("json", json), ("rejected", rejected),
     ("accepted", accepted), ("evaluation", evaluation fixtures),
-    ("golden", golden fixtures update), ("limits", limits),
+    ("golden", golden fixtures update), ("limits", limits), ("limits-ipv6", limitsIPv6),
     ("import-samples", importSamples fixtures update), ("import-rejected", importRejected),
     ("import-rules", importRules), ("import-random-1", randomRulesets 1 400),
     ("import-random-2", randomRulesets 2 400), ("compare-random-1", randomComparisons 1 500),

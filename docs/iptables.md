@@ -1,7 +1,7 @@
 # Import from iptables
 
-ConfigGuard reads the output of `iptables-save` (also with `-c`) and of `iptables -S`, and turns one
-built-in chain into a policy in its own format. Paste the text into the editor of the website, send
+ConfigGuard reads the output of `iptables-save` (also with `-c`) and of `iptables -S`, and the same of
+`ip6tables`, and turns one built-in chain into a policy in its own format. Paste the text into the editor of the website, send
 it to [`POST /api/v1/imports/iptables`](api.md#importing-iptables-rules), or use the command line:
 
 ```sh
@@ -19,6 +19,20 @@ configguard compare policy-before.json policy-after.json
 
 The importer never runs `iptables` and never looks at the machine it runs on. It reads text.
 
+## IPv4 and IPv6
+
+Linux filters the two families with separate rules, so a review of one says nothing about the other. A
+text can contain the output of both commands, one after the other:
+
+```sh
+(sudo iptables-save; sudo ip6tables-save) > rules.txt
+configguard import-iptables rules.txt --family ipv6 > policy.json
+```
+
+The first line of `iptables-save` names the command. Without such a line the rules tell the family, by
+an address, `-p ipv6-icmp` or the answer of `REJECT`. If nothing does, both are possible, and IPv4 is
+the default. `iptables -S` prints no such line, so do not join its output with that of `ip6tables -S`.
+
 ## What is analyzed
 
 An iptables chain decides differently for different interfaces and connection states, which a policy
@@ -28,6 +42,7 @@ does not have. The import therefore answers a narrower question:
 
 | Choice | Default |
 |---|---|
+| Family | IPv4 if the text has IPv4 rules |
 | Chain: `INPUT`, `FORWARD` or `OUTPUT` | The first of them that has rules |
 | Interface on which packets arrive | The first one in the rules whose name looks external (`eth…`, `en…`, `wl…`, `ww…`, `ppp…`, `bond…`, `venet…`), otherwise one that no rule names |
 | Interface on which packets leave | For `OUTPUT` the same; for `FORWARD` the first other interface in the rules except `lo` |
@@ -67,7 +82,7 @@ on. The description contains the original text and the calls that lead to the ru
 
 ### Conditions that cannot be expressed
 
-All other conditions, such as `-m limit`, `-m recent`, `-m set`, `-m owner`, `--icmp-type` or the
+All other conditions, such as `-m limit`, `-m recent`, `-m set`, `-m owner`, `--icmp-type`, `--icmpv6-type` or the
 ports of SCTP, make a rule [conditional](policy-semantics.md#conditional-rules): it may or may not
 apply. So does the target `NFQUEUE`, for which a program decides. After a `RETURN` with such a
 condition, all later rules of the chain are conditional. The field `condition` of such a rule contains
@@ -84,14 +99,17 @@ than 64 ranges in one field.
 
 For `INPUT` and `FORWARD` the policy asks which well-known services can be reached from public
 addresses. "Public" means all IPv4 addresses except `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`,
-`127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16` and `224.0.0.0/3`.
+`127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16` and `224.0.0.0/3`, or the IPv6
+addresses `2000::/3`.
 
 ## What is not covered
 
 - Packets of existing connections. A rule that accepts them is assumed to exist, not checked.
 - The tables `nat`, `mangle`, `raw` and `security`. Addresses are those that the filter table sees,
   after destination NAT. For Docker this means container addresses and ports.
-- IPv6. The output of `ip6tables-save` is rejected.
+- Packets that connection tracking does not follow, above all IPv6 neighbor discovery. A firewall that
+  drops by default must accept ICMPv6 types 133 to 136, or IPv6 stops working. The analysis does not
+  check this.
 - Native nftables rules, and rules in the legacy tables when the text comes from the nft variant of
   iptables or the other way around.
 

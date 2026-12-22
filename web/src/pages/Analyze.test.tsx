@@ -163,7 +163,7 @@ describe("the analysis workspace", () => {
       ]);
       expect(JSON.parse(String(calls.mock.calls[0]?.[1].body))).toEqual({ text: rules });
       expect(JSON.parse(String(calls.mock.calls[1]?.[1].body))).toEqual(imported.policy);
-      expect(screen.getByText(/New connections to this host/)).toBeVisible();
+      expect(screen.getByText(/New IPv4 connections to this host/)).toBeVisible();
       expect(notes).toMatchObject({
         15: "other interface",
         16: "not about new connections",

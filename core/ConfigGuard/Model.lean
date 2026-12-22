@@ -1,3 +1,4 @@
+import ConfigGuard.Address
 import ConfigGuard.Box
 
 /-!
@@ -34,6 +35,8 @@ namespace Protocol
 def icmp : Nat := 1
 def tcp : Nat := 6
 def udp : Nat := 17
+/-- ICMP for IPv6. -/
+def icmpv6 : Nat := 58
 end Protocol
 
 /-- Largest port number. -/
@@ -42,10 +45,10 @@ def maxPort : Nat := 65535
 /-- Largest IP protocol number. -/
 def maxProtocol : Nat := 255
 
-/-- Largest IPv4 address. -/
-def maxAddress : Nat := 4294967295
-
-/-- The header fields that a rule can look at. Protocols without ports carry port `0`. -/
+/--
+The header fields that a rule can look at. Addresses are places on the line of all addresses.
+Protocols without ports carry port `0`.
+-/
 structure Packet where
   protocol : Nat
   source : Nat
@@ -56,11 +59,14 @@ deriving Repr, DecidableEq, Inhabited
 
 namespace Packet
 
-/-- Every field is in range, and only TCP and UDP packets have ports. -/
+/--
+Every field is in range, both addresses are of one family, and only TCP and UDP packets have ports.
+-/
 structure WellFormed (p : Packet) : Prop where
   protocol : p.protocol ≤ maxProtocol
   source : p.source ≤ maxAddress
   destination : p.destination ≤ maxAddress
+  family : p.source < firstIPv6 ↔ p.destination < firstIPv6
   sourcePort : p.sourcePort ≤ maxPort
   destinationPort : p.destinationPort ≤ maxPort
   portless : p.protocol ≠ Protocol.tcp → p.protocol ≠ Protocol.udp →
@@ -83,6 +89,46 @@ theorem ofPoint_eq_some {q : Point} {p : Packet} : ofPoint q = some p ↔ q = p.
   · rintro rfl; rfl
 
 end Packet
+
+/-- The families that a policy is about. -/
+inductive Families
+  | ipv4
+  | ipv6
+  | both
+deriving Repr, DecidableEq, Inhabited
+
+namespace Families
+
+def list : Families → List Family
+  | ipv4 => [.ipv4]
+  | ipv6 => [.ipv6]
+  | both => [.ipv4, .ipv6]
+
+/-- All addresses of the families, which are neighbors on the line. -/
+def addresses : Families → Interval
+  | ipv4 => Family.ipv4.addresses
+  | ipv6 => Family.ipv6.addresses
+  | both => ⟨0, maxAddress⟩
+
+theorem mem_addresses {fs : Families} {x : Nat} :
+    x ∈ fs.addresses ↔ ∃ f ∈ fs.list, x ∈ f.addresses := by
+  cases fs <;>
+    simp [list, addresses, Family.addresses, Interval.mem_iff, firstIPv6, maxAddress] <;> omega
+
+/-- Whether a packet is one that a policy about these families decides. -/
+def Has (fs : Families) (p : Packet) : Prop :=
+  p.source ∈ fs.addresses ∧ p.destination ∈ fs.addresses
+
+/-- The packets of all policies together are all packets. -/
+theorem both_has {p : Packet} (h : p.WellFormed) : both.Has p :=
+  ⟨⟨Nat.zero_le _, h.source⟩, ⟨Nat.zero_le _, h.destination⟩⟩
+
+end Families
+
+/-- A single family. -/
+def Family.only : Family → Families
+  | ipv4 => .ipv4
+  | ipv6 => .ipv6
 
 /-- A matching condition: one finite union of intervals per header field. -/
 structure Matcher where
@@ -118,19 +164,20 @@ theorem test_iff {m : Matcher} {p : Packet} : m.test p = true ↔ m.Matches p :=
 instance (m : Matcher) (p : Packet) : Decidable (m.Matches p) :=
   decidable_of_iff _ test_iff
 
-/-- The condition that matches every packet. -/
-def everything : Matcher where
+/-- The condition that matches every packet of the families. -/
+def everything (fs : Families) : Matcher where
   protocols := [⟨0, maxProtocol⟩]
-  source := [⟨0, maxAddress⟩]
-  destination := [⟨0, maxAddress⟩]
+  source := [fs.addresses]
+  destination := [fs.addresses]
   sourcePorts := [⟨0, maxPort⟩]
   destinationPorts := [⟨0, maxPort⟩]
 
-theorem everything_test {p : Packet} (h : p.WellFormed) : everything.test p = true := by
+theorem everything_test {fs : Families} {p : Packet} (h : p.WellFormed) (hf : fs.Has p) :
+    (everything fs).test p = true := by
   rw [test_iff]
   exact ⟨⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.protocol⟩,
-    ⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.source⟩,
-    ⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.destination⟩,
+    ⟨_, List.mem_singleton.mpr rfl, hf.1⟩,
+    ⟨_, List.mem_singleton.mpr rfl, hf.2⟩,
     ⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.sourcePort⟩,
     ⟨_, List.mem_singleton.mpr rfl, Nat.zero_le _, h.destinationPort⟩⟩
 
@@ -155,62 +202,75 @@ theorem mem_boxes {m : Matcher} {p : Packet} : m.boxes.Mem p.toPoint ↔ m.Match
 end Matcher
 
 /--
-The well-formed packets as a region. TCP, UDP and ICMP come first so that the packets reported as
-evidence use a familiar protocol whenever one exists.
+Which protocols exist, with the ports of their packets. TCP, UDP and ICMP come first so that the
+packets reported as evidence use a familiar protocol whenever one exists.
 -/
+def protocolKinds : Family → List (Interval × Interval)
+  | .ipv4 => [(.single Protocol.tcp, ⟨0, maxPort⟩), (.single Protocol.udp, ⟨0, maxPort⟩),
+      (.single Protocol.icmp, .single 0), (.single 0, .single 0), (⟨2, 5⟩, .single 0),
+      (⟨7, 16⟩, .single 0), (⟨18, maxProtocol⟩, .single 0)]
+  | .ipv6 => [(.single Protocol.tcp, ⟨0, maxPort⟩), (.single Protocol.udp, ⟨0, maxPort⟩),
+      (.single Protocol.icmpv6, .single 0), (⟨0, 5⟩, .single 0), (⟨7, 16⟩, .single 0),
+      (⟨18, 57⟩, .single 0), (⟨59, maxProtocol⟩, .single 0)]
+
+theorem mem_protocolKinds {f : Family} {protocol sourcePort destinationPort : Nat} :
+    (∃ k ∈ protocolKinds f, protocol ∈ k.1 ∧ sourcePort ∈ k.2 ∧ destinationPort ∈ k.2) ↔
+      protocol ≤ maxProtocol ∧ sourcePort ≤ maxPort ∧ destinationPort ≤ maxPort ∧
+        (protocol ≠ Protocol.tcp → protocol ≠ Protocol.udp →
+          sourcePort = 0 ∧ destinationPort = 0) := by
+  constructor
+  · rintro ⟨k, hk, h1, h2, h3⟩
+    cases f <;> simp only [protocolKinds, List.mem_cons, List.not_mem_nil, or_false] at hk <;>
+      rcases hk with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+      simp only [Interval.mem_iff, Interval.single, Protocol.tcp, Protocol.udp, Protocol.icmp,
+        Protocol.icmpv6, maxProtocol, maxPort] at h1 h2 h3 ⊢ <;> omega
+  · rintro ⟨h1, h2, h3, h4⟩
+    have ports : sourcePort ∈ (⟨0, maxPort⟩ : Interval) ∧ destinationPort ∈ (⟨0, maxPort⟩ : Interval) :=
+      ⟨⟨Nat.zero_le _, h2⟩, ⟨Nat.zero_le _, h3⟩⟩
+    by_cases ht : protocol = Protocol.tcp
+    · exact ⟨(.single Protocol.tcp, ⟨0, maxPort⟩), by cases f <;> simp [protocolKinds],
+        by simp [ht, Interval.single, Interval.mem_iff], ports⟩
+    by_cases hu : protocol = Protocol.udp
+    · exact ⟨(.single Protocol.udp, ⟨0, maxPort⟩), by cases f <;> simp [protocolKinds],
+        by simp [hu, Interval.single, Interval.mem_iff], ports⟩
+    obtain ⟨rfl, rfl⟩ := h4 ht hu
+    have other : ∃ k ∈ protocolKinds f, k.2 = .single 0 ∧ protocol ∈ k.1 := by
+      simp only [Protocol.tcp, Protocol.udp, maxProtocol] at ht hu h1
+      cases f <;> simp only [protocolKinds, List.mem_cons, List.not_mem_nil, or_false,
+        exists_eq_or_imp, exists_eq_left, Interval.mem_iff, Interval.single, Protocol.icmp,
+        Protocol.icmpv6, maxProtocol, maxPort, Interval.mk.injEq, true_and] <;> omega
+    obtain ⟨k, hk, hp, hm⟩ := other
+    exact ⟨k, hk, hm, by rw [hp]; decide⟩
+
+/-- The well-formed packets as a region. -/
 def allPackets : Region :=
-  let addr : Interval := ⟨0, maxAddress⟩
-  let port : Interval := ⟨0, maxPort⟩
-  let zero : Interval := .single 0
-  [ [.single Protocol.tcp, addr, addr, port, port],
-    [.single Protocol.udp, addr, addr, port, port],
-    [.single Protocol.icmp, addr, addr, zero, zero],
-    [⟨0, 0⟩, addr, addr, zero, zero],
-    [⟨2, 5⟩, addr, addr, zero, zero],
-    [⟨7, 16⟩, addr, addr, zero, zero],
-    [⟨18, maxProtocol⟩, addr, addr, zero, zero] ]
+  [Family.ipv4, .ipv6].flatMap fun f =>
+    (protocolKinds f).map fun (protocols, ports) =>
+      [protocols, f.addresses, f.addresses, ports, ports]
 
 theorem mem_allPackets {p : Packet} : allPackets.Mem p.toPoint ↔ p.WellFormed := by
+  have region : allPackets.Mem p.toPoint ↔ ∃ f : Family,
+      (∃ k ∈ protocolKinds f, p.protocol ∈ k.1 ∧ p.sourcePort ∈ k.2 ∧ p.destinationPort ∈ k.2) ∧
+        p.source ∈ f.addresses ∧ p.destination ∈ f.addresses := by
+    simp only [Region.Mem, allPackets, List.mem_flatMap, List.mem_map]
+    constructor
+    · rintro ⟨_, ⟨f, _, k, hk, rfl⟩, h1, h2, h3, h4, h5, _⟩
+      exact ⟨f, ⟨k, hk, h1, h4, h5⟩, h2, h3⟩
+    · rintro ⟨f, ⟨k, hk, h1, h4, h5⟩, h2, h3⟩
+      exact ⟨_, ⟨f, by cases f <;> simp, k, hk, rfl⟩, h1, h2, h3, h4, h5, trivial⟩
+  rw [region]
+  simp only [mem_protocolKinds]
   constructor
-  · rintro ⟨b, hb, hm⟩
-    simp only [allPackets, List.mem_cons, List.not_mem_nil, or_false] at hb
-    rcases hb with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
-    · obtain ⟨⟨h1, h1'⟩, ⟨_, h2⟩, ⟨_, h3⟩, ⟨_, h4⟩, ⟨_, h5⟩, _⟩ := hm
-      simp only [Interval.single, Protocol.tcp, Protocol.udp, Protocol.icmp, maxProtocol,
-        maxPort] at h1 h1' h4 h5
-      refine ⟨?_, h2, h3, ?_, ?_, ?_⟩ <;>
-        simp only [Protocol.tcp, Protocol.udp, maxProtocol, maxPort] <;> omega
-  · rintro ⟨h1, h2, h3, h4, h5, h6⟩
-    have inBox (i d e : Interval) (hb : [i, ⟨0, maxAddress⟩, ⟨0, maxAddress⟩, d, e] ∈ allPackets)
-        (hi : p.protocol ∈ i) (hd : p.sourcePort ∈ d) (he : p.destinationPort ∈ e) :
-        allPackets.Mem p.toPoint :=
-      ⟨_, hb, hi, ⟨Nat.zero_le _, h2⟩, ⟨Nat.zero_le _, h3⟩, hd, he, trivial⟩
-    have ports : p.sourcePort ∈ (⟨0, maxPort⟩ : Interval) ∧
-        p.destinationPort ∈ (⟨0, maxPort⟩ : Interval) :=
-      ⟨⟨Nat.zero_le _, h4⟩, ⟨Nat.zero_le _, h5⟩⟩
-    by_cases ht : p.protocol = Protocol.tcp
-    · exact inBox (.single Protocol.tcp) _ _ (by simp [allPackets])
-        ⟨Nat.le_of_eq ht.symm, Nat.le_of_eq ht⟩ ports.1 ports.2
-    by_cases hu : p.protocol = Protocol.udp
-    · exact inBox (.single Protocol.udp) _ _ (by simp [allPackets])
-        ⟨Nat.le_of_eq hu.symm, Nat.le_of_eq hu⟩ ports.1 ports.2
-    have hz := h6 ht hu
-    have zeros : p.sourcePort ∈ Interval.single 0 ∧ p.destinationPort ∈ Interval.single 0 := by
-      rw [hz.1, hz.2]; decide
-    simp only [Protocol.tcp, Protocol.udp, maxProtocol] at ht hu h1
-    have pick (lo hi : Nat) (hb : [⟨lo, hi⟩, ⟨0, maxAddress⟩, ⟨0, maxAddress⟩, .single 0, .single 0]
-        ∈ allPackets) (hlo : lo ≤ p.protocol) (hhi : p.protocol ≤ hi) :
-        allPackets.Mem p.toPoint :=
-      inBox ⟨lo, hi⟩ _ _ hb ⟨hlo, hhi⟩ zeros.1 zeros.2
-    rcases Nat.lt_or_ge p.protocol 1 with h | h
-    · exact pick 0 0 (by simp [allPackets]) (by omega) (by omega)
-    rcases Nat.lt_or_ge p.protocol 2 with h' | h'
-    · exact pick 1 1 (by simp [allPackets, Interval.single, Protocol.icmp]) (by omega) (by omega)
-    rcases Nat.lt_or_ge p.protocol 6 with h'' | h''
-    · exact pick 2 5 (by simp [allPackets]) (by omega) (by omega)
-    rcases Nat.lt_or_ge p.protocol 17 with h3' | h3'
-    · exact pick 7 16 (by simp [allPackets]) (by omega) (by omega)
-    · exact pick 18 255 (by simp [allPackets, maxProtocol]) (by omega) (by omega)
+  · rintro ⟨f, ⟨h1, h4, h5, h6⟩, h2, h3⟩
+    cases f <;> simp only [Family.addresses, Interval.mem_iff, firstIPv6, maxAddress] at h2 h3 <;>
+      exact ⟨h1, by simp only [maxAddress]; omega, by simp only [maxAddress]; omega,
+        by simp only [firstIPv6]; omega, h4, h5, h6⟩
+  · rintro ⟨h1, h2, h3, hf, h4, h5, h6⟩
+    by_cases h : p.source < firstIPv6
+    · exact ⟨.ipv4, ⟨h1, h4, h5, h6⟩, ⟨Nat.zero_le _, Nat.le_sub_one_of_lt h⟩,
+        ⟨Nat.zero_le _, Nat.le_sub_one_of_lt (hf.mp h)⟩⟩
+    · exact ⟨.ipv6, ⟨h1, h4, h5, h6⟩, ⟨Nat.le_of_not_lt h, h2⟩,
+        ⟨Nat.le_of_not_lt fun h' => h (hf.mpr h'), h3⟩⟩
 
 /-- One rule of an ordered policy. -/
 structure Rule where

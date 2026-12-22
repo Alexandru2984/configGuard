@@ -63,6 +63,8 @@ function Verdict({ report }: { report: Report }) {
   const violated = invariants.filter((i) => i.status === "violated").length;
   const open = invariants.filter((i) => i.status === "inconclusive").length;
   const unused = rules.filter((r) => r.status === "unreachable").length;
+  const idle = rules.filter((r) => r.status === "redundant").length;
+  const allUsed = rules.every((r) => r.status === "effective" || r.status === "redundant");
   const risks = report.findings.filter((f) => f.class === "risk").length;
   return (
     <div className="verdict">
@@ -87,8 +89,12 @@ function Verdict({ report }: { report: Report }) {
         </p>
       )}
       {risks > 0 && <p>{plural(risks, "possible risk")}</p>}
-      {rules.length > 0 && rules.every((r) => r.status === "effective") && (
-        <p>{report.partial ? "Every rule for this traffic is used" : "Every rule is used"}</p>
+      {rules.length > 0 && allUsed && (
+        <p>
+          {report.partial ? "Every rule for this traffic is used" : "Every rule is used"}
+          {idle > 0 &&
+            `, but ${idle} of ${rules.length} ${idle === 1 ? "changes" : "change"} nothing`}
+        </p>
       )}
     </div>
   );

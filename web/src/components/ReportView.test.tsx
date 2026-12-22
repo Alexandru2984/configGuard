@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import misconfigured from "../../../fixtures/expected/misconfigured.json";
 import threeTier from "../../../fixtures/expected/three-tier.json";
 import imported from "../../../fixtures/iptables/expected/server-report.json";
+import docker from "../../../fixtures/nftables/expected/docker-report.json";
 import type { Report } from "../api/types";
 import { ReportView } from "./ReportView";
 
@@ -22,6 +23,13 @@ describe("ReportView", () => {
     expect(screen.getByText("2 of 2 invariants are violated")).toBeVisible();
     expect(screen.getByText("4 of 8 rules are never used")).toBeVisible();
     expect(screen.getByText("2 possible risks")).toBeVisible();
+  });
+
+  it("has a verdict when rules are used but change nothing", () => {
+    render(<ReportView report={docker as unknown as Report} />);
+    expect(
+      screen.getByText("Every rule for this traffic is used, but 2 of 3 change nothing"),
+    ).toBeVisible();
   });
 
   it("names the family that the policy is about", () => {

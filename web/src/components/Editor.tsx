@@ -105,13 +105,15 @@ function colorActions(regexp: RegExp): Extension {
 }
 
 /**
- * Policies are JSON and are checked while typing. Firewall rules are plain text. Allow and deny are
+ * Policies and AWS security groups are JSON and are checked while typing. Other rules are plain text. Allow and deny are
  * the only colored words, as everywhere else.
  */
+const json = [language, linter(jsonParseLinter())];
 const formats: Record<RuleFormat | "policy", Extension> = {
-  policy: [language, linter(jsonParseLinter()), colorActions(/"(?:(allow)|deny)"/g)],
+  policy: [json, colorActions(/"(?:(allow)|deny)"/g)],
   iptables: colorActions(/-j (?:(ACCEPT)|DROP|REJECT)\b/g),
   nftables: colorActions(/\b(?:(accept)|drop|reject)\b/g),
+  "aws-security-groups": json,
 };
 const format = new Compartment();
 
@@ -219,7 +221,7 @@ export default function Editor({ ref, label, initialText, onChange }: Props) {
           format.of(formatOf(Text.of(initial.current.split("\n")))),
           detectFormat,
           placeholder(
-            "Paste the output of iptables-save, ip6tables-save or nft list ruleset, or a policy document.",
+            "Paste the output of iptables-save, ip6tables-save, nft list ruleset or aws ec2 describe-security-groups, or a policy document.",
           ),
           syntaxHighlighting(highlight),
           ruleNotes,

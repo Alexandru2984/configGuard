@@ -85,6 +85,24 @@ export function Docs() {
         Everything else is as for iptables: new connections, chosen interfaces, IPv4 or IPv6, and
         conditional rules for what cannot be analyzed. NAT and chains at other hooks are not read.
       </p>
+      <h2>AWS security groups</h2>
+      <p>
+        Paste the output of <code>aws ec2 describe-security-groups</code> in its JSON form. If it is
+        too long, add <code>--group-ids</code> with the groups of one resource.
+      </p>
+      <p>
+        Choose <strong>all groups that the resource has</strong>, because their rules add up: a port
+        that one group opens is open, whatever the others say. The rules have no order. If one
+        covers another, the smaller one is reported, although the larger one may be the mistake.
+        Security groups let replies through, so the result is about new connections in one
+        direction.
+      </p>
+      <p>
+        The text does not tell which addresses belong to another security group or to a prefix list,
+        so rules about them are conditional, as are ICMP types. In IPv4, members of a group are
+        taken to have private addresses. Network ACLs, route tables and public addresses are not
+        read: an open port is only reachable if they let traffic through as well.
+      </p>
       <h2>Comparing two versions</h2>
       <p>
         A comparison lists the traffic that two versions treat differently: one entry for every pair
@@ -95,8 +113,9 @@ export function Docs() {
       <p>
         A conditional rule whose conditions did not change is taken to apply to the same packets in
         both versions. For iptables and nftables rules, one chain or hook and one choice of
-        interfaces is compared at a time, so repeat the comparison for the others. The two versions
-        can have different formats, for example before and after a move to nftables.
+        interfaces is compared at a time, so repeat the comparison for the others. For AWS, it is
+        one direction and the same security groups on both sides. The two versions can have
+        different formats, for example before and after a move to nftables.
       </p>
       <h2>The policy document</h2>
       <pre className="whitespace-pre-wrap break-words bg-sunken p-4 font-mono text-[13px] leading-relaxed">

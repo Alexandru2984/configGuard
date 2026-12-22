@@ -26,7 +26,8 @@ export function Privacy() {
             A report is saved only if you select that option. It contains the name and description
             of the policy, the identifiers and descriptions of rules, invariants and queries, zone
             names, and the addresses and ports of example packets. For iptables and nftables rules,
-            the description of a rule is its original text.
+            the description of a rule is its original text. For AWS security groups, it has the
+            addresses, ports, group names and your description of the rule.
           </p>
           <ul>
             <li>

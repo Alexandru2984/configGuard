@@ -44,8 +44,9 @@ export function Home() {
             that gets through.
           </p>
           <p className="mt-4 max-w-lg leading-relaxed text-soft">
-            Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code> or of{" "}
-            <code>nft list ruleset</code>, or describe a policy yourself.
+            Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, of{" "}
+            <code>nft list ruleset</code> or of <code>aws ec2 describe-security-groups</code>, or
+            describe a policy yourself.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link
@@ -113,8 +114,8 @@ export function Home() {
               <li>Deleting all unused and redundant rules together changes no decision.</li>
               <li>If two versions are said to decide alike, no packet is treated differently.</li>
               <li>
-                The rule list made from iptables or nftables chains allows whatever the chains
-                allow.
+                The rule list made from iptables or nftables chains, or from AWS security groups,
+                allows whatever they allow.
               </li>
             </ul>
           </div>

@@ -84,9 +84,9 @@ export interface Analysis {
   report: Report;
 }
 
-export type RuleFormat = "iptables" | "nftables";
+export type RuleFormat = "iptables" | "nftables" | "aws-security-groups";
 
-/** The rules for one chain of iptables, or one hook of nftables, as a policy document. */
+/** The rules for one chain, hook or direction as a policy document. */
 export interface ImportedPolicy {
   format: RuleFormat;
   family: Family;
@@ -98,6 +98,9 @@ export interface ImportedPolicy {
   inInterface: string;
   outInterface: string;
   interfaces: string[];
+  /** The identifiers of the AWS security groups that were read. Empty for other formats. */
+  groups: string[];
+  availableGroups: { id: string; name: string }[];
   policy: { rules: { id: string }[] };
   /** The line of each rule of the policy. */
   lines: number[];

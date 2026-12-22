@@ -21,6 +21,9 @@ describe("ruleFormat", () => {
     ["a table without a family", "table filter {\n}\n", "nftables"],
     ["a file for nft", "#!/usr/sbin/nft -f\n\ndefine wan = eth0\n", "nftables"],
     ["Windows line ends", "*filter\r\n:INPUT DROP\r\n", "iptables"],
+    ["aws ec2 describe-security-groups", sampleText("aws"), "aws-security-groups"],
+    ["its compact form", '{"SecurityGroups":[]}', "aws-security-groups"],
+    ["the same words inside of a policy", '{"name": "a", "x": {"SecurityGroups": []}}', null],
     ["a policy", sampleText("misconfigured"), null],
     ["a rule inside of a policy", '{\n  "description": "-A INPUT -j DROP"\n}', null],
     ["a table inside of a policy", '{\n  "description": "table inet filter {"\n}', null],
@@ -32,6 +35,11 @@ describe("ruleFormat", () => {
   it("finds the same traffic in the other format", () => {
     expect(chainIn("nftables", "FORWARD")).toBe("forward");
     expect(chainIn("iptables", "input")).toBe("INPUT");
+    expect(chainIn("aws-security-groups", "INPUT")).toBe("inbound");
+    expect(chainIn("aws-security-groups", "outbound")).toBe("outbound");
+    expect(chainIn("aws-security-groups", "FORWARD")).toBe("forward");
+    expect(chainIn("iptables", "outbound")).toBe("OUTPUT");
+    expect(chainIn("nftables", "inbound")).toBe("input");
   });
 });
 

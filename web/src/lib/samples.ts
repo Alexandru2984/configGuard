@@ -1,3 +1,4 @@
+import securityGroups from "../../../fixtures/aws/security-groups.json?raw";
 import serverNext from "../../../fixtures/comparisons/server-next.rules?raw";
 import threeTierNext from "../../../fixtures/comparisons/three-tier-next.json?raw";
 import threeTierReordered from "../../../fixtures/comparisons/three-tier-reordered.json?raw";
@@ -30,6 +31,7 @@ export const samples: Sample[] = [
   { key: "three-tier", label: "Three-tier web application", text: threeTier },
   { key: "iptables", label: "iptables rules of a server", text: server + server6 },
   { key: "nftables", label: "nftables rules of a server", text: nftables },
+  { key: "aws", label: "AWS security groups", text: securityGroups },
   { key: "dual-stack", label: "Web server with IPv4 and IPv6", text: dualStack },
   { key: "blank", label: "Empty policy", text: blank },
 ];

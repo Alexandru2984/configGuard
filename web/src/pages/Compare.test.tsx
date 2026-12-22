@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ComponentProps, useImperativeHandle, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import groups from "../../../fixtures/aws/expected/web-admin.json";
 import reordered from "../../../fixtures/comparisons/expected/reordered.json";
 import server from "../../../fixtures/comparisons/expected/server.json";
 import imported from "../../../fixtures/iptables/expected/server.json";
@@ -101,6 +102,26 @@ describe("Compare", () => {
     await waitFor(() => expect(calls).toHaveLength(6));
     for (const call of calls.slice(3, 5))
       expect(JSON.parse(call.body)).toMatchObject({ chain: "INPUT", inInterface: "wg0" });
+  });
+
+  it("compares the same security groups on both sides", async () => {
+    const calls = api({
+      "/imports/aws-security-groups": () => json(200, groups),
+      "/comparisons": () => json(200, complete),
+    });
+    render(<Compare />);
+    type("Current version", '{"SecurityGroups": []}');
+    type("New version", '{"SecurityGroups": []}');
+    await start();
+    expect(await screen.findByText("1 newly allowed, 1 newly denied")).toBeVisible();
+    expect(JSON.parse(calls[0]?.body ?? "")).not.toHaveProperty("groups");
+    expect(JSON.parse(calls[1]?.body ?? "")).toMatchObject({
+      chain: "inbound",
+      groups: groups.groups,
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Remove group admin" }));
+    await waitFor(() => expect(calls).toHaveLength(6));
+    expect(JSON.parse(calls[3]?.body ?? "")).toMatchObject({ groups: groups.groups.slice(0, 1) });
   });
 
   it("compares iptables with nftables rules", async () => {

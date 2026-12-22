@@ -202,8 +202,9 @@ export default function Analyze() {
         <div aria-live="polite">
           {state.kind === "idle" && (
             <Message>
-              Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, or of{" "}
-              <code>nft list ruleset</code>, or write a policy, then analyze it. The{" "}
+              Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, of{" "}
+              <code>nft list ruleset</code> or of <code>aws ec2 describe-security-groups</code>, or
+              write a policy, then analyze it. The{" "}
               <Link href="/docs" className="link">
                 documentation
               </Link>{" "}

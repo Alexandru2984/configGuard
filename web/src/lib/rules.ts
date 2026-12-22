@@ -1,12 +1,13 @@
 import type { ImportedPolicy, Report, RuleFormat } from "../api/types";
 
-/** Text at the start of a line that only occurs in rules of this format. */
+/** Text that only occurs in rules of this format. */
 const signs: [RuleFormat, RegExp][] = [
   ["iptables", /^(?:\*(?:filter|nat|mangle|raw|security)\s*$|(?:\[\d+:\d+\] )?-[PNA] \S)/m],
   [
     "nftables",
     /^(?:#!\S*\/nft\b|flush ruleset|\s*table (?:(?:inet|ip6?|arp|bridge|netdev) )?\S+ \{)/m,
   ],
+  ["aws-security-groups", /^\s*\{\s*"SecurityGroups"\s*:/],
 ];
 
 /** The part of a document that is enough to recognize its format. */
@@ -18,9 +19,17 @@ export function ruleFormat(text: string): RuleFormat | null {
   return signs.find(([, sign]) => sign.test(start))?.[0] ?? null;
 }
 
-/** The chain of iptables or the hook of nftables that stands for the same traffic. */
+const awsDirections = new Map([
+  ["input", "inbound"],
+  ["output", "outbound"],
+]);
+
+/** The chain, hook or direction that stands for the same traffic in another format. */
 export function chainIn(format: RuleFormat, chain: string): string {
-  return format === "iptables" ? chain.toUpperCase() : chain.toLowerCase();
+  const name = chain.toLowerCase();
+  if (format === "aws-security-groups") return awsDirections.get(name) ?? name;
+  const hook = [...awsDirections].find(([, direction]) => direction === name)?.[0] ?? name;
+  return format === "iptables" ? hook.toUpperCase() : hook;
 }
 
 /** Something to say about a line of the editor. */
@@ -41,6 +50,9 @@ const reasons: Record<ImportedPolicy["skipped"][number]["reason"], string> = {
 
 /** What the analysis says about each line. A rule can be in the policy more than once. */
 export function lineNotes(imported: ImportedPolicy, report: Report): LineNote[] {
+  // Security groups have no order, so no rule comes too late.
+  const useless =
+    imported.format === "aws-security-groups" ? "covered by other rules" : "never used here";
   const used = new Set<number>();
   const unused = new Set<number>();
   report.rules.forEach((rule, i) => {
@@ -55,6 +67,6 @@ export function lineNotes(imported: ImportedPolicy, report: Report): LineNote[] 
     })),
     ...[...unused]
       .filter((line) => !used.has(line))
-      .map((line) => ({ line, text: "never used here", warning: true })),
+      .map((line) => ({ line, text: useless, warning: true })),
   ];
 }

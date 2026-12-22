@@ -56,6 +56,9 @@ function questionOf({ before, after }: Sources) {
     families: first.families.filter((f) => all.every((i) => i.families.includes(f))),
     chains: [...new Set(all.flatMap((i) => i.chains.map((c) => chainIn(first.format, c))))],
     interfaces: [...new Set(all.flatMap((i) => i.interfaces))],
+    availableGroups: [
+      ...new Map(all.flatMap((i) => i.availableGroups.map((g) => [g.id, g]))).values(),
+    ],
   };
 }
 
@@ -101,8 +104,8 @@ export default function Compare() {
     const next = await load("after", selection);
     if (!next || signal.aborted) return;
     // Both versions have to answer the same question, so the choice made for one holds for the other.
-    const { family, chain, inInterface, outInterface } = next.imported ?? selection;
-    const current = await load("before", { family, chain, inInterface, outInterface });
+    const { family, chain, inInterface, outInterface, groups } = next.imported ?? selection;
+    const current = await load("before", { family, chain, inInterface, outInterface, groups });
     if (!current || signal.aborted) return;
     const sources = { before: current, after: next };
     setQuestion(questionOf(sources));
@@ -220,7 +223,8 @@ export default function Compare() {
           {state.kind === "idle" && (
             <Message>
               Put the rules you have now on one side and the ones you want to apply on the other, as
-              the output of <code>iptables-save</code> or <code>nft list ruleset</code>, or as{" "}
+              the output of <code>iptables-save</code>, <code>nft list ruleset</code> or{" "}
+              <code>aws ec2 describe-security-groups</code>, or as{" "}
               <Link href="/docs" className="link">
                 policies
               </Link>

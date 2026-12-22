@@ -2,6 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { type ComponentProps, useImperativeHandle, useRef } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import groups from "../../../fixtures/aws/expected/web.json";
+import groupsReport from "../../../fixtures/aws/expected/web-report.json";
 import misconfigured from "../../../fixtures/expected/misconfigured.json";
 import imported from "../../../fixtures/iptables/expected/server.json";
 import importedReport from "../../../fixtures/iptables/expected/server-report.json";
@@ -183,6 +185,68 @@ describe("the analysis workspace", () => {
     it("says that the other family is not filtered", async () => {
       await analyzeRules({ ...tables, families: ["ipv4"] });
       expect(screen.getByText(/nftables lets all IPv6 connections through/)).toBeVisible();
+    });
+  });
+
+  describe("with AWS security groups", () => {
+    const text = '{"SecurityGroups": []}';
+    const [web, database, admin] = groups.availableGroups.map((g) => g.id);
+    const analysis = { id: null, createdAt: null, expiresAt: null, report: groupsReport };
+    const optionsOf = (label: string) =>
+      [...screen.getByLabelText(label).querySelectorAll("option")].map((o) => o.textContent);
+
+    async function analyzeGroups() {
+      const calls = server((url, init) => {
+        if (!url.includes("/imports/")) return Promise.resolve(json(200, analysis));
+        // Like the server, which repeats the choices that it was given.
+        const { text: _, ...selection } = JSON.parse(String(init.body));
+        return Promise.resolve(json(200, { ...groups, ...selection }));
+      });
+      render(<Analyze />);
+      fireEvent.change(screen.getByRole("textbox", { name: "Policy document" }), {
+        target: { value: text },
+      });
+      await start();
+      await screen.findByRole("button", { name: "Download report" });
+      const selections = () =>
+        calls.mock.calls
+          .filter(([url]) => url.includes("/imports/"))
+          .map(([, init]) => JSON.parse(String(init.body)));
+      return { calls, selections };
+    }
+
+    it("imports them and explains the lines", async () => {
+      const { calls } = await analyzeGroups();
+      expect(calls.mock.calls[0]?.[0]).toBe("/api/v1/imports/aws-security-groups");
+      expect(notes).toEqual({ 57: "other address family", 70: "covered by other rules" });
+      expect(screen.queryByLabelText("arriving on")).not.toBeInTheDocument();
+    });
+
+    it("adds and removes groups of the resource", async () => {
+      const { selections } = await analyzeGroups();
+      const base = { text, family: "ipv4", chain: "inbound" };
+      expect(optionsOf("and")).toEqual(["no other group", "database", "admin", "load-balancer"]);
+      await userEvent.selectOptions(screen.getByLabelText("and"), "admin");
+      await waitFor(() => expect(selections()).toHaveLength(2));
+      expect(selections()[1]).toEqual({ ...base, groups: [web, admin] });
+      const remove = await screen.findByRole("button", { name: "Remove group admin" });
+      expect(optionsOf("of a resource with group")).toEqual(["web", "database", "load-balancer"]);
+      await userEvent.selectOptions(screen.getByLabelText("of a resource with group"), "database");
+      await waitFor(() => expect(selections()).toHaveLength(3));
+      expect(selections()[2]).toEqual({ ...base, groups: [database, admin] });
+      await userEvent.click(remove);
+      await waitFor(() => expect(selections()).toHaveLength(4));
+      expect(selections()[3]).toEqual({ ...base, groups: [database] });
+      await userEvent.selectOptions(screen.getByLabelText("New connections"), "outbound");
+      await waitFor(() => expect(selections()).toHaveLength(5));
+      expect(selections()[4]).toEqual({ ...base, chain: "outbound", groups: [database] });
+      await userEvent.selectOptions(screen.getByLabelText("Rules for"), "IPv6");
+      await waitFor(() => expect(selections()).toHaveLength(6));
+      expect(selections()[5]).toMatchObject({
+        family: "ipv6",
+        chain: "outbound",
+        groups: [database],
+      });
     });
   });
 

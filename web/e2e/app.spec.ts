@@ -66,7 +66,9 @@ test("analyzes iptables rules, line by line and per interface @phone", async ({ 
   const rules = await readFile("../fixtures/iptables/docker.rules", "utf8");
   await page.goto("/");
   await page.getByRole("link", { name: "Check your rules" }).click();
-  await expect(page.getByText(/nft list ruleset, or a policy document/)).toBeVisible();
+  await expect(
+    page.getByText(/nft list ruleset or aws ec2 describe-security-groups, or a policy/),
+  ).toBeVisible();
   await replaceDocument(page, rules);
   await analyze(page);
   await expect(page.getByText(/from eth0 to docker0/)).toBeVisible();
@@ -138,6 +140,28 @@ test("analyzes nftables rules with several chains at a hook @phone", async ({ pa
   await page.getByLabel("arriving on").selectOption("docker0");
   await page.getByLabel("leaving on").selectOption("eth0");
   await expect(page.getByText(/from docker0 to eth0/)).toBeVisible();
+  await noViolations(page);
+  await noHorizontalScroll(page);
+});
+
+test("analyzes the security groups of an AWS resource @phone", async ({ page }) => {
+  await page.goto("/analyze?sample=aws");
+  await analyze(page);
+  await expect(page.getByText(/inbound rules of the security group web/)).toBeVisible();
+  await page.getByRole("button", { name: "Show rule web-4 in the editor" }).first().click();
+  await expect(page.getByText("covered by other rules", { exact: true })).toBeVisible();
+  await page.getByRole("combobox", { name: "and", exact: true }).selectOption("admin");
+  await expect(page.getByText(/security groups web .*, which add up/)).toBeVisible();
+  await page.getByRole("button", { name: "Show rule admin-1 in the editor" }).first().click();
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("198.51.100.7/32");
+  await noViolations(page);
+  await noHorizontalScroll(page);
+
+  await page.getByRole("button", { name: "Remove group admin" }).click();
+  await expect(page.getByText(/inbound rules of the security group web/)).toBeVisible();
+  await page.getByRole("combobox", { name: "New connections" }).selectOption("outbound");
+  await expect(page.getByText(/outbound rules of the security group web/)).toBeVisible();
   await noViolations(page);
   await noHorizontalScroll(page);
 });

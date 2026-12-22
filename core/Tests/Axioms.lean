@@ -21,6 +21,7 @@ private def advertised : List Name := [
   ``ConfigGuard.covered_no, ``ConfigGuard.prune_equivalent, ``ConfigGuard.orderByPriority_perm,
   ``ConfigGuard.orderByPriority_sorted, ``ConfigGuard.favoring_complete,
   ``ConfigGuard.Chain.toRules_sound, ``ConfigGuard.Chain.toRules_exact,
+  ``ConfigGuard.Chain.all_allows, ``ConfigGuard.dropCovered_equivalent,
   ``ConfigGuard.comparePolicies_sound, ``ConfigGuard.comparePolicies_complete,
   ``ConfigGuard.comparePolicies_same, ``ConfigGuard.Change.certain_sound]
 

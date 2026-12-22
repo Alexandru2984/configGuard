@@ -198,4 +198,51 @@ theorem prune_equivalent (default : Action) (fuel : Nat) (rules : List Rule) {p 
   rw [dropUnreachable_equivalent default hw]
   rfl
 
+/--
+Removes the rules picked by `may` that earlier unconditional rules cover. `before` has the rules kept
+so far. A rule stays if the budget runs out.
+-/
+def dropCovered (may : Rule → Bool) (fuel : Nat) (before : List Rule) : List Rule → List Rule
+  | [] => []
+  | r :: rules =>
+    if may r then
+      match covered fuel (before.filter (!·.conditional)) r.matcher with
+      | (fuel, .yes) => dropCovered may fuel before rules
+      | (fuel, _) => r :: dropCovered may fuel (before ++ [r]) rules
+    else r :: dropCovered may fuel (before ++ [r]) rules
+
+private theorem dropCovered_append (default : Action) (applies may : Rule → Bool) {p : Packet}
+    (hw : p.WellFormed) (rules : List Rule) : ∀ (fuel : Nat) (before : List Rule),
+    evaluate default (resolve applies (before ++ dropCovered may fuel before rules)) p =
+      evaluate default (resolve applies (before ++ rules)) p := by
+  induction rules with
+  | nil => intro fuel before; rfl
+  | cons r rules ih =>
+    have keep (fuel : Nat) (before : List Rule) :
+        evaluate default (resolve applies (before ++ r :: dropCovered may fuel (before ++ [r]) rules)) p =
+          evaluate default (resolve applies (before ++ r :: rules)) p := by
+      simpa using ih fuel (before ++ [r])
+    intro fuel before
+    unfold dropCovered
+    split
+    · split
+      · rename_i heq
+        rw [ih]
+        simp only [resolve, List.filter_append, List.filter_cons]
+        split
+        · refine (evaluate_remove fun hb hr => ?_).symm
+          obtain ⟨q, hq, hm⟩ := covered_yes (by rw [heq]) hw hr
+          simp only [List.mem_filter] at hq
+          exact absurd hm (hb q (by simp_all [List.mem_filter]))
+        · rfl
+      · exact keep _ _
+    · exact keep _ _
+
+/-- Without these rules, every packet is decided as before, whichever conditional rules apply. -/
+theorem dropCovered_equivalent (default : Action) (applies may : Rule → Bool) (fuel : Nat)
+    (rules : List Rule) {p : Packet} (hw : p.WellFormed) :
+    evaluate default (resolve applies (dropCovered may fuel [] rules)) p =
+      evaluate default (resolve applies rules) p := by
+  simpa using dropCovered_append default applies may hw rules fuel []
+
 end ConfigGuard

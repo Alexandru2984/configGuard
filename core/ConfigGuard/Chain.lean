@@ -445,6 +445,104 @@ theorem toRules_exact (w : World) (chain : Chain) (default : Action) {fs : Famil
   have := toRules_sound w chain default hp hf rfl
   rwa [favoring_eq_self h] at this
 
+/-! ## Several chains for the same packets -/
+
+/-- The same chain with a remark behind the description of its rules. -/
+def remark (text : String) : Chain → Chain
+  | done => done
+  | decide c action id description rest =>
+    decide c action id (description ++ text) (rest.remark text)
+  | leave c rest => leave c (rest.remark text)
+  | call c body rest => call c (body.remark text) (rest.remark text)
+
+theorem run_remark (w : World) (p : Packet) (text : String) (chain : Chain) :
+    (chain.remark text).run w p = chain.run w p := by
+  induction chain with
+  | done => rfl
+  | decide c action id description rest ih => simp only [remark, run, ih]
+  | leave c rest ih => simp only [remark, run, ih]
+  | call c body rest ihb ihr => simp only [remark, run, ihb, ihr]
+
+/-- Leaves what a chain allows to another one, which may depend on the rule that allows it. -/
+def refine (next : String → Chain) : Chain → Chain
+  | done => done
+  | decide c .allow id _ rest => call c (next id) (rest.refine next)
+  | decide c .deny id description rest => decide c .deny id description (rest.refine next)
+  | leave c rest => leave c (rest.refine next)
+  | call c body rest => call c (body.refine next) (rest.refine next)
+
+theorem run_refine {w : World} {p : Packet} {next : String → Chain} {a : Action} (chain : Chain)
+    (h : ∀ id, (next id).run w p = some a) :
+    (chain.refine next).run w p = (chain.run w p).map fun x => if x = .allow then a else x := by
+  induction chain with
+  | done => rfl
+  | decide c action id description rest ih =>
+    cases action <;> simp only [refine, run, h, ih] <;> split <;> simp
+  | leave c rest ih => simp only [refine, run, ih]; split <;> rfl
+  | call c body rest ihb ihr =>
+    simp only [refine, run, ihb, ihr]
+    split
+    · cases body.run w p <;> simp
+    · rfl
+
+/-- A chain that decides every packet: those that its rules leave open get the default action. -/
+structure Base where
+  chain : Chain
+  default : Action
+  /-- Names the default action where it has to become a rule. -/
+  id : String
+  description : String
+deriving Repr, Inhabited
+
+def Base.decision (w : World) (p : Packet) (b : Base) : Action := (b.chain.run w p).getD b.default
+
+/-- The condition that every packet of the families satisfies. -/
+def always (fs : Families) : Condition := { matcher := .everything fs }
+
+private theorem always_holds {w : World} {fs : Families} {p : Packet} (hp : p.WellFormed)
+    (hf : fs.Has p) : (always fs).holds w p = true := by
+  simp [always, Condition.holds, Matcher.everything_test hp hf]
+
+/-- One chain that allows a packet if both chains do. -/
+def both (fs : Families) (first second : Base) : Base :=
+  let next (id : String) : Chain :=
+    (call (always fs) second.chain
+      (decide (always fs) second.default second.id second.description done)).remark s!" (after {id})"
+  let chain := first.chain.refine next
+  match first.default with
+  | .deny => { first with chain }
+  | .allow => { second with chain := call (always fs) chain second.chain }
+
+theorem both_decision (w : World) {fs : Families} {p : Packet} (hp : p.WellFormed) (hf : fs.Has p)
+    (first second : Base) :
+    (both fs first second).decision w p =
+      if first.decision w p = .allow then second.decision w p else .deny := by
+  have h (id : String) : ((call (always fs) second.chain (decide (always fs) second.default
+      second.id second.description done)).remark s!" (after {id})").run w p =
+      some (second.decision w p) := by
+    rw [run_remark]
+    simp only [run, always_holds hp hf, Base.decision, ite_true]
+    cases second.chain.run w p <;> rfl
+  unfold both
+  cases hd : first.default <;> simp only [Base.decision, run, always_holds hp hf, ite_true,
+    run_refine _ h, hd] <;> cases first.chain.run w p <;> simp
+  all_goals (rename_i a; cases a <;> simp)
+
+/-- One chain that allows a packet if all of these chains do. -/
+def all (fs : Families) (first : Base) : List Base → Base
+  | [] => first
+  | second :: rest => both fs first (all fs second rest)
+
+/-- Packets have to pass every chain, in whatever order they are asked. -/
+theorem all_allows (w : World) {fs : Families} {p : Packet} (hp : p.WellFormed) (hf : fs.Has p)
+    (first : Base) (rest : List Base) :
+    (all fs first rest).decision w p = .allow ↔ ∀ b ∈ first :: rest, b.decision w p = .allow := by
+  induction rest generalizing first with
+  | nil => simp [all]
+  | cons second rest ih =>
+    rw [all, both_decision w hp hf, List.forall_mem_cons, ← ih second]
+    split <;> simp_all
+
 end Chain
 
 end ConfigGuard

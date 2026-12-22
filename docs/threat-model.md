@@ -22,7 +22,7 @@
 |---|---|---|
 | Large, deep or malformed documents | Limits on bytes, nesting, keys, list sizes and boxes; rejected before analysis | `core/Tests/Decoding.lean`, `Limits.lean`, contract tests |
 | Policies built to be expensive, alone or in a comparison | Work limit in the engine; limited concurrency and queue; container CPU and memory limits | `Limits.lean`, `Comparison.lean`, load test in `web/api-tests` |
-| Hostile iptables or nftables text | Read as text by the engine, never passed to a shell or to these tools; limits on size, visited rules, set entries and call depth; own rate limit | `core/Tests/Iptables.lean`, `Nftables.lean`, proxy tests, `deploy/check-logs.sh` |
+| Hostile iptables, nftables or AWS text | Read as text by the engine, never passed to a shell or to these tools, and AWS is never contacted; limits on size, visited rules, set entries and call depth; own rate limit | `core/Tests/Iptables.lean`, `Nftables.lean`, `SecurityGroups.lean`, proxy tests, `deploy/check-logs.sh` |
 | Floods and slow clients | nginx rate and connection limits per IPv4 address or IPv6 /64 network; header, body and write timeouts | proxy tests, contract tests |
 | Wrong conclusions from exhausted analyses and comparisons | Separate "inconclusive" outcome, required by the theorems | proofs, `Limits.lean`, `Comparison.lean` |
 | Script injection through names in a policy | React escapes text; no HTML is built from data; strict content security policy without `unsafe-inline` | component and browser tests |

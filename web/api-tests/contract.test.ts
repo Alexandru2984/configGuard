@@ -172,6 +172,46 @@ describe("nftables import", () => {
   });
 });
 
+describe("AWS security group import", () => {
+  const send = (request: object) => post("/imports/aws-security-groups", JSON.stringify(request));
+  const text = read("fixtures/aws/security-groups.json");
+
+  it("imports what the engine imports, and the result can be analyzed", async () => {
+    const expected = JSON.parse(read("fixtures/aws/expected/web-admin.json"));
+    const response = await send({ text, groups: expected.groups });
+    expect(response.status).toBe(200);
+    const imported = await response.json();
+    matches("ImportedPolicy", imported);
+    expect(imported).toEqual(expected);
+    const analysis = await (await post("/analyses", JSON.stringify(imported.policy))).json();
+    matches("Analysis", analysis);
+  });
+
+  it("chooses a group and reads the other direction", async () => {
+    const first = await (await send({ text })).json();
+    expect(first).toEqual(JSON.parse(read("fixtures/aws/expected/web.json")));
+    const outbound = JSON.parse(read("fixtures/aws/expected/database-out.json"));
+    const request = { text, chain: "outbound", groups: outbound.groups };
+    expect(await (await send(request)).json()).toEqual(outbound);
+  });
+
+  it("explains why groups cannot be imported", async () => {
+    const wrong = await expectError(
+      await send({ text: text.replace("203.0.113.0/24", "office") }),
+      422,
+      "invalid_rules",
+    );
+    expect(wrong).toMatchObject({ issues: [{ code: "invalid_rule", line: 70 }] });
+    const missing = await expectError(await send({ text, groups: ["sg-1"] }), 422, "invalid_rules");
+    expect(missing).toMatchObject({ issues: [{ code: "unknown_group" }] });
+    await expectError(await send({ text: "{" }), 422, "invalid_rules");
+    for (const groups of ["sg-1", [1], null, {}]) {
+      const error = await expectError(await send({ text, groups }), 422, "invalid_request");
+      expect(error).toMatchObject({ issues: [{ code: "wrong_type", path: "/groups" }] });
+    }
+  });
+});
+
 describe("comparison", () => {
   const before = read("fixtures/policies/three-tier.json");
   const versions = (after: string) => `{"before": ${before}, "after": ${after}}`;

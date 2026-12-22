@@ -97,6 +97,32 @@ paths:
         "422": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /imports/aws-security-groups:
+    post:
+      operationId: importAwsSecurityGroups
+      summary: Turn AWS security groups into a policy
+      description: >
+        Reads the JSON output of `aws ec2 describe-security-groups` and returns the rules for one direction,
+        which the chosen groups have together, as a policy document. It can be sent to `/analyses`. See
+        docs/aws-security-groups.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FirewallRules" }
+      responses:
+        "200":
+          description: The policy, with the choices that were made and the ones that are possible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportedPolicy" }
+        "400": { $ref: "#/components/responses/Error" }
+        "408": { description: The document did not arrive in time. The response has no content. }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /analyses:
     post:
       operationId: createAnalysis
@@ -343,7 +369,7 @@ components:
           type: string
           description: >
             A built-in chain of iptables, or `input`, `forward` or `output` for nftables. By default the
-            first one that has rules.
+            first one that has rules. For security groups `inbound`, which is the default, or `outbound`.
         inInterface:
           type: string
           maxLength: 15
@@ -351,13 +377,20 @@ components:
             Where the packets arrive. By default an interface that probably leads to the outside. An
             empty name stands for an interface that no rule names.
         outInterface: { type: string, maxLength: 15, description: Where the packets leave. }
+        groups:
+          type: array
+          items: { type: string }
+          maxItems: 16
+          description: >
+            The identifiers of the AWS security groups that the resource has. By default the first group with
+            rules for the direction.
     ImportedPolicy:
       type: object
       additionalProperties: false
       required:
-        [format, family, families, chain, chains, inInterface, outInterface, interfaces, policy, lines, skipped]
+        [format, family, families, chain, chains, inInterface, outInterface, interfaces, groups, availableGroups, policy, lines, skipped]
       properties:
-        format: { type: string, enum: [iptables, nftables] }
+        format: { type: string, enum: [iptables, nftables, aws-security-groups] }
         family: { $ref: "#/components/schemas/Family" }
         families:
           description: The families to choose from. Both, if the text has both or nothing tells.
@@ -370,6 +403,20 @@ components:
           type: array
           items: { type: string }
           description: The interfaces that the rules name.
+        groups:
+          type: array
+          items: { type: string }
+          description: The identifiers of the AWS security groups that were read. Empty for other formats.
+        availableGroups:
+          type: array
+          description: The security groups to choose from.
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, name]
+            properties:
+              id: { type: string }
+              name: { type: string }
         policy: { $ref: "#/components/schemas/Policy" }
         lines:
           type: array

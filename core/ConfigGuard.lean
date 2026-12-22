@@ -17,4 +17,5 @@ import ConfigGuard.Export
 import ConfigGuard.Import
 import ConfigGuard.Iptables
 import ConfigGuard.Nftables
+import ConfigGuard.SecurityGroups
 import ConfigGuard.Render

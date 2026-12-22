@@ -154,8 +154,9 @@ private def createComparison (app : App) (body : ByteArray) : Handler Response :
 
 private def importRules (app : App) (read : Import.Reader) (body : ByteArray) : Handler Response := do
   let fields ← accept "invalid_request" "The request has the wrong fields." <|
-    readStrings ["text", "family", "chain", "inInterface", "outInterface"] ["text"] body
-  let family ← match fields.lookup "family" with
+    readStrings ["text", "family", "chain", "inInterface", "outInterface", "groups"] ["text"] ["groups"] body
+  let one (key : String) : Option String := (fields.lookup key).bind (·.head?)
+  let family ← match one "family" with
     | none => pure none
     | some key => match [Family.ipv4, .ipv6].find? (·.key == key) with
       | some f => pure (some f)
@@ -163,9 +164,9 @@ private def importRules (app : App) (read : Import.Reader) (body : ByteArray) : 
           kind := .schema, code := "invalid_value", path := "/family"
           message := "Expected one of: ipv4, ipv6." }]
   let result ← admitted app fun () =>
-    (read ((fields.lookup "text").getD "") {
-      family, chain := fields.lookup "chain", input := fields.lookup "inInterface"
-      output := fields.lookup "outInterface" }).map fun i => (Render.imported i).render
+    (read ((one "text").getD "") {
+      family, chain := one "chain", input := one "inInterface", output := one "outInterface"
+      groups := (fields.lookup "groups").getD [] }).map fun i => (Render.imported i).render
   -- Every problem of the text is about its meaning, since the request itself was fine.
   match result with
   | .ok text => return { status := 200, body := some text }
@@ -222,6 +223,9 @@ private def route (app : App) (path query : String) : Option Route :=
   | ["api", "v1", "imports", "nftables"] => some {
       name := "/api/v1/imports/nftables"
       methods := [("POST", .document (importRules app @Nftables.read))] }
+  | ["api", "v1", "imports", "aws-security-groups"] => some {
+      name := "/api/v1/imports/aws-security-groups"
+      methods := [("POST", .document (importRules app @SecurityGroups.read))] }
   | ["api", "v1", "comparisons"] => some {
       name := "/api/v1/comparisons"
       methods := [("POST", .document (createComparison app) Limits.comparisonBytes)] }

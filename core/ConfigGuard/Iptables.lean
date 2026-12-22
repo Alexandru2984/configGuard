@@ -482,6 +482,6 @@ def read (text : String) (selection : Selection := {}) : Except (Array Issue) Im
     assemble {
       format := .iptables, families, family, chains, chain, input, output, interfaces, direction
       name := s!"{command family} {chain}", origin := s!"the {command family} chain {chain}"
-      ignored := rs.ignored } tree defaultAction state
+      scope := hostScope family direction input output, ignored := rs.ignored } tree defaultAction state
 
 end ConfigGuard.Iptables

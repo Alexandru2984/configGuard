@@ -5,6 +5,7 @@ import Tests.Iptables
 import Tests.Limits
 import Tests.Nftables
 import Tests.Properties
+import Tests.SecurityGroups
 import Tests.Unit
 
 /-! `tests [--update] [SUITE…]` runs the named suites, or all of them. -/
@@ -25,6 +26,8 @@ def main (args : List String) : IO UInt32 := do
     ("nftables-rejected", nftablesRejected), ("nftables-rules", nftablesRules),
     ("nftables-chains", nftablesChains), ("nftables-limits", nftablesLimits),
     ("nftables-kernel", kernelAnswers fixtures),
+    ("aws-samples", groupSamples fixtures update), ("aws-rejected", groupsRejected),
+    ("aws-rules", groupRules), ("aws-random", randomGroups 1 400),
     ("compare-random-1", randomComparisons 1 500),
     ("compare-random-2", randomComparisons 2 500), ("compare-imports-1", importComparisons 1 300),
     ("compare-imports-2", importComparisons 2 300), ("compare-limits", comparisonLimits),

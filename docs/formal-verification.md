@@ -33,6 +33,7 @@ range.
 | Whatever a chain with calls, returns and unknown conditions does with a packet, the rule list made from it can do as well | `Chain.toRules_sound` | `Chain.lean` |
 | Without conditional rules, the list and the chain agree on every packet | `Chain.toRules_exact` | `Chain.lean` |
 | The chain made from several ones allows a packet exactly if all of them do | `Chain.all_allows` | `Chain.lean` |
+| The rules of AWS security groups are put together so that a packet is allowed exactly if one of them matches | `SecurityGroups.allowing_iff` | `SecurityGroups.lean` |
 | Leaving out covered rules of an import changes no decision, whichever conditional rules apply | `dropCovered_equivalent` | `Prune.lean` |
 | A listed change between two versions is real: under some conditions, the two rules decide its packet with different actions | `comparePolicies_sound` | `Compare.lean` |
 | A complete comparison lists every pair of rules that decide some packet differently under some conditions | `comparePolicies_complete` | `Compare.lean` |
@@ -76,8 +77,8 @@ library, not Mathlib.
 - **Reading JSON and decoding it into a policy** (`Json.lean`, `Decode.lean`). A mistake here would
   make the analyzer reason correctly about the wrong policy. Only the reading of numbers, addresses,
   prefixes and ranges is proved, not which field they are taken from and what the decoder makes of them.
-  This includes that `any` and all listed addresses stay within the families of the policy. There are tests for every rejection code, for
-  boundary values and for hand-computed evaluations.
+  This includes that `any` and all listed addresses stay within the families of the policy. There are tests
+  for every rejection code, for boundary values and for hand-computed evaluations.
 - **Reading iptables rules** (`Iptables.lean`): the text, the conditions that depend on interfaces and
   connection states, and the meaning of each option. [iptables.md](iptables.md) documents them. Random
   rule sets are written as text, imported and compared packet by packet with an interpreter that
@@ -87,11 +88,13 @@ library, not Mathlib.
   [nftables.md](nftables.md) documents it. The judge is a real kernel: a fixture contains random rule sets and
   which packets Linux dropped under them, and the imported policies must agree. This covers new
   connections at the hook `output`; other hooks and interfaces are tested with results written by hand.
+- **Reading AWS security groups** (`SecurityGroups.lean`): the fields, the meaning of protocols and ports, and which
+  addresses members of a group can have. [aws-security-groups.md](aws-security-groups.md) documents them.
+  Random groups are compared with a separate implementation of the AWS documentation, not with AWS itself.
 - **Turning results into findings** (`Analyze.lean`): which code, class, severity and text belong to
   a result, and which rules are listed.
 - **JSON output, the web service, storage and the user interface.**
 - **Performance.** The work limit bounds the number of steps, not the time.
-
 - **Comparing imported rules.** The comparison of the two rule lists is proved. That the
   conditions of both are identified correctly is tested: random pairs of rule sets are compared packet
   by packet with the same interpreter.

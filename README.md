@@ -49,15 +49,20 @@ $ configguard compare before.json after.json
 lists the traffic that a change newly allows or blocks, with one packet for every pair of rules that is
 involved. If it lists nothing, both versions decide every packet alike. That is proved, so the command
 can check a cleanup of rules in CI. The page <https://config.micutu.com/compare> does the same for
-policies and for iptables and nftables rules. [Details](docs/policy-semantics.md#comparing-versions).
+policies, iptables and nftables rules and AWS security groups. [Details](docs/policy-semantics.md#comparing-versions).
 
-## iptables and nftables
+## iptables, nftables and AWS
 
 The output of `iptables-save`, `ip6tables-save` and `nft list ruleset` can be analyzed directly: called
 chains are followed, and the result tells what happens to new connections on the interfaces you choose. That
 the resulting rule list allows whatever the chains allow is proved. How nftables rules are read is tested
-against the decisions of a real Linux kernel. What is read and how: [iptables](docs/iptables.md),
-[nftables](docs/nftables.md).
+against the decisions of a real Linux kernel.
+
+The output of `aws ec2 describe-security-groups` works too: choose the groups that a resource has, and the
+result tells what they allow together. ConfigGuard never contacts AWS.
+
+What is read and how: [iptables](docs/iptables.md), [nftables](docs/nftables.md),
+[AWS security groups](docs/aws-security-groups.md).
 
 ## Run it
 
@@ -79,7 +84,7 @@ service within its rate limits.
 | | |
 |---|---|
 | [Policy semantics](docs/policy-semantics.md) | Document format, evaluation, findings, severities |
-| [iptables import](docs/iptables.md), [nftables import](docs/nftables.md) | What is read and how it is translated |
+| [iptables import](docs/iptables.md), [nftables import](docs/nftables.md), [AWS import](docs/aws-security-groups.md) | What is read and how it is translated |
 | [Formal verification](docs/formal-verification.md) | What is proved, tested and assumed |
 | [Limitations](docs/limitations.md) | What is not modeled, and limits |
 | [Architecture](docs/architecture.md) | Components and decisions |

@@ -8,7 +8,7 @@ import Std.Data.HashSet
 /-!
 # What the importers have in common
 
-An importer reads the rules of a packet filter and turns them into a `Chain`. This module makes a
+An importer reads the rules of a firewall and turns them into a `Chain`. This module makes a
 policy from the chain, with the names, descriptions and queries that readers see.
 -/
 
@@ -48,11 +48,13 @@ def Skip.name : Skip → String
 inductive Format
   | iptables
   | nftables
+  | securityGroups
 deriving Repr, DecidableEq, Inhabited
 
 def Format.name : Format → String
   | iptables => "iptables"
   | nftables => "nftables"
+  | securityGroups => "aws-security-groups"
 
 /-- What to import. Without a value, a likely one is chosen. An empty interface name stands for an
 interface that no rule names. -/
@@ -61,6 +63,14 @@ structure Selection where
   chain : Option String := none
   input : Option String := none
   output : Option String := none
+  /-- The identifiers of security groups that a resource has. -/
+  groups : List String := []
+deriving Repr, Inhabited
+
+/-- A security group of the text. -/
+structure Group where
+  id : String
+  name : String
 deriving Repr, Inhabited
 
 structure Imported where
@@ -68,13 +78,15 @@ structure Imported where
   /-- The families that the text can be read as. -/
   families : List Family
   family : Family
-  /-- The built-in chains, or hooks of nftables, that can be imported. -/
+  /-- The built-in chains, hooks of nftables, or directions of security groups that can be imported. -/
   chains : List String
   /-- The interfaces that the rules name. -/
   interfaces : List String
   chain : String
   input : String
   output : String
+  groups : List String
+  availableGroups : List Group
   policy : Policy
   /-- The line of each rule of the policy. -/
   lines : List Nat
@@ -162,6 +174,11 @@ def lineList (lines : List Nat) : String :=
   let more := if lines.length > 3 then s!" and {lines.length - 3} more" else ""
   s!"{if lines.length = 1 then "line" else "lines"} {shown}{more}"
 
+/-- A short text from which identifiers can be made. -/
+def label (s : String) : String :=
+  (s.take 40).toString.map fun c =>
+    if c.isAlphanum || c == '-' || c == '_' || c == '.' then c else '_'
+
 /-- Makes identifiers unique. A rule appears once per call of its chain, or in several parts. -/
 def uniqueIds (rules : List Rule) : List Rule := Id.run do
   let mut seen : Std.HashMap String Nat := {}
@@ -202,24 +219,31 @@ structure Subject where
   chains : List String
   chain : String
   direction : Direction
-  interfaces : List String
-  input : String
-  output : String
+  interfaces : List String := []
+  input : String := ""
+  output : String := ""
+  groups : List String := []
+  availableGroups : List Group := []
   /-- Name of the policy. -/
   name : String
-  /-- Where the rules are from, for the description. -/
+  /-- Which connections the policy is about, for the description. -/
+  scope : String
+  /-- Where the rules are from. -/
   origin : String
   /-- What the text also has, but the policy does not. -/
-  ignored : List String
+  ignored : List String := []
+
+/-- The connections that a host sees on the chosen interfaces. -/
+def hostScope (family : Family) (direction : Direction) (input output : String) : String :=
+  let named (name : String) := if name.isEmpty then "an interface no rule names" else name
+  match direction with
+  | .arriving => s!"New {family.name} connections to this host that arrive on {named input}."
+  | .leaving => s!"New {family.name} connections from this host that leave on {named output}."
+  | .through => s!"New {family.name} connections through this host, from {named input} to \
+      {named output}."
 
 def Subject.describe (s : Subject) (skipped : List (Nat × Skip)) (conditional : Bool) :
     String :=
-  let named (name : String) := if name.isEmpty then "an interface no rule names" else name
-  let scope := match s.direction with
-    | .arriving => s!"New {s.family.name} connections to this host that arrive on {named s.input}."
-    | .leaving => s!"New {s.family.name} connections from this host that leave on {named s.output}."
-    | .through => s!"New {s.family.name} connections through this host, from {named s.input} to \
-        {named s.output}."
   let part (why : Skip) (what : String) : List String :=
     match (skipped.filter (·.2 = why)).map (·.1) with
     | [] => []
@@ -227,7 +251,7 @@ def Subject.describe (s : Subject) (skipped : List (Nat × Skip)) (conditional :
   let left := part .state "for packets that open no connection" ++
     part .interface "for other interfaces" ++ part .family "for the other address family" ++
     part .effect "without a decision" ++ part .unreachable "that no packet reaches"
-  shorten Limits.descriptionLength <| scope ++ s!" From {s.origin}." ++
+  shorten Limits.descriptionLength <| s.scope ++ s!" From {s.origin}." ++
     (if left.isEmpty then "" else s!" Left out: rules {", ".intercalate left}.") ++
     (if conditional then " Conditional rules have conditions that cannot be analyzed." else "") ++
     (if s.ignored.isEmpty then "" else s!" Not read: {", ".intercalate s.ignored}.") ++

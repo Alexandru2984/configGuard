@@ -12,6 +12,7 @@ Base path: `/api/v1`
 | `POST /policies/validate` | Check a document without analyzing it |
 | `POST /imports/iptables` | Turn [iptables rules](iptables.md) into a policy |
 | `POST /imports/nftables` | Turn [nftables rules](nftables.md) into a policy |
+| `POST /imports/aws-security-groups` | Turn [AWS security groups](aws-security-groups.md) into a policy |
 | `POST /analyses` | Analyze a policy |
 | `POST /analyses?store=true` | Analyze and save the report |
 | `POST /comparisons` | Find what two versions of a policy decide differently |
@@ -39,6 +40,16 @@ sudo iptables-save | jq --raw-input --slurp '{text: ., chain: "INPUT", inInterfa
 ```
 
 For the output of `nft list ruleset`, `chain` is the hook: `input`, `forward` or `output`.
+
+For AWS security groups, `chain` is `inbound` or `outbound`, `groups` lists the identifiers of the groups that the
+resource has, and there are no interfaces:
+
+```sh
+aws ec2 describe-security-groups --output json |
+    jq --raw-input --slurp '{text: ., groups: ["sg-0b1f3a5c7d9e20002"]}' |
+    curl -H 'Content-Type: application/json' --data-binary @- \
+        http://127.0.0.1:18890/api/v1/imports/aws-security-groups | jq .policy > policy.json
+```
 
 ## Comparing versions
 

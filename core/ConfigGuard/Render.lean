@@ -165,6 +165,8 @@ def imported (i : Import.Imported) : Json := .obj #[
   ("inInterface", i.input),
   ("outInterface", i.output),
   ("interfaces", .ofList .str i.interfaces),
+  ("groups", .ofList .str i.groups),
+  ("availableGroups", .ofList (fun g => .obj #[("id", g.id), ("name", g.name)]) i.availableGroups),
   ("policy", Export.policy i.policy),
   ("lines", .ofList (fun n : Nat => n) i.lines),
   ("skipped", .ofList (fun (line, why) => .obj #[("line", line), ("reason", why.name)]) i.skipped)]

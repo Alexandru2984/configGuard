@@ -6,7 +6,7 @@ Command line interface.
 `analyze` exits with 0 when no invariant is violated and the analysis is complete, with 1 otherwise,
 and with 2 when the document is rejected or cannot be read. `compare` exits with 0 when the versions
 decide every packet alike, with 1 when they differ or the comparison is incomplete, and with 2 when a
-document is rejected. `import-iptables` and `import-nftables` print a policy.
+document is rejected. The commands that begin with `import` print a policy.
 -/
 
 open ConfigGuard
@@ -18,6 +18,8 @@ private def usage : IO UInt32 := do
     [--out INTERFACE]\n       \
     configguard import-nftables FILE [--family ipv4|ipv6] [--chain input|forward|output] \
     [--in INTERFACE] [--out INTERFACE]\n       \
+    configguard import-aws-security-groups FILE [--family ipv4|ipv6] [--direction inbound|outbound] \
+    [--group ID]…\n       \
     configguard version"
   return 2
 
@@ -70,6 +72,8 @@ private def selection (s : Import.Selection) : List String → Option Import.Sel
   | "--chain" :: name :: rest => selection { s with chain := name } rest
   | "--in" :: name :: rest => selection { s with input := name } rest
   | "--out" :: name :: rest => selection { s with output := name } rest
+  | "--direction" :: name :: rest => selection { s with chain := name } rest
+  | "--group" :: id :: rest => selection { s with groups := s.groups ++ [id] } rest
   | _ => none
 
 private def importFile (read : Import.Reader) (path : String) (options : List String) :
@@ -90,6 +94,7 @@ def main : List String → IO UInt32
   | ["compare", before, after] => compareFiles before after
   | "import-iptables" :: path :: options => importFile @Iptables.read path options
   | "import-nftables" :: path :: options => importFile @Nftables.read path options
+  | "import-aws-security-groups" :: path :: options => importFile @SecurityGroups.read path options
   | ["version"] => do
     IO.println s!"configguard {engineVersion} (Lean {Lean.versionString})"
     return 0

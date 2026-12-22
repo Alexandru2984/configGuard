@@ -6,11 +6,11 @@ Not supported in schema version 1:
 
 - IPv6 extension headers. Only the protocol after them is modelled.
 - Connection state, such as "established" or "related". The imports of [iptables](iptables.md) and
-  [nftables](nftables.md) rules look at new connections only.
+  [nftables](nftables.md) rules and [AWS security groups](aws-security-groups.md) look at new connections only.
 - NAT, routing, network interfaces and traffic direction.
 - ICMP types and codes, TCP flags, fragments, and protocols other than TCP, UDP and ICMP by name.
 - Host names, users, applications and schedules.
-- Import from firewall products other than iptables and nftables. A mistake made while translating rules by hand is
+- Import from firewall products other than iptables, nftables and AWS security groups. A mistake made while translating rules by hand is
   not detected.
 
 ## Meaning of a report

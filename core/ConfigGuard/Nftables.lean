@@ -157,14 +157,12 @@ private def hookNames : List String := ["input", "forward", "output"]
 
 /-- Gives every chain a short name of its own for identifiers. -/
 private def labelled (tables : Array Table) : Array Table := Id.run do
-  let safe (s : String) : String := (s.take 40).toString.map fun c =>
-    if c.isAlphanum || c == '-' || c == '_' || c == '.' then c else '_'
   let mut used : Std.HashSet String := {}
   let mut out := #[]
   for table in tables do
     let mut chains := table.chains
     for name in table.order do
-      let candidates := [safe name, safe s!"{table.name}.{name}", safe s!"{table.family}.{table.name}.{name}"]
+      let candidates := [name, s!"{table.name}.{name}", s!"{table.family}.{table.name}.{name}"].map Import.label
       let label := (candidates.find? (!used.contains ·)).getD s!"chain.{used.size}"
       used := used.insert label
       chains := chains.modify name ({ · with label })
@@ -269,10 +267,13 @@ def read (text : String) (selection : Selection := {}) : Except (Array Issue) Im
       if h.kind != "nat" && elsewhere.contains h.name && (h.policy = .deny || hasRules t name) then
         some s!"{name} at {h.name}" else none
     let nat := if all.any fun (t, name, h) => h.kind == "nat" && hasRules t name then ["nat"] else []
+    let direction : Direction := match chain with
+      | "input" => .arriving
+      | "output" => .leaving
+      | _ => .through
     assemble {
-      format := .nftables, families, family, chains, chain, input, output, interfaces
-      direction := match chain with | "input" => .arriving | "output" => .leaving | _ => .through
-      name := s!"nftables {chain}"
+      format := .nftables, families, family, chains, chain, input, output, interfaces, direction
+      name := s!"nftables {chain}", scope := hostScope family direction input output
       origin := printable s!"the nftables {if names.length = 1 then "chain" else "chains"} \
         {", ".intercalate names}{if names.length = 1 then "" else ", which must all accept"}"
       ignored := ignored ++ nat } result.chain result.default state.toBuild reached clean

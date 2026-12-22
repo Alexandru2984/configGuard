@@ -130,7 +130,8 @@ The reader is strict, because a security tool must not guess:
 ## Partial policies
 
 Rules can decide more traffic than a policy describes. The import of [iptables](iptables.md) or
-[nftables](nftables.md) rules, for example, describes new connections on chosen interfaces, while the same rules also apply to other interfaces.
+[nftables](nftables.md) rules, for example, describes new connections on chosen interfaces, while the same rules also apply to other interfaces. The
+import of [AWS security groups](aws-security-groups.md) describes one direction and one address family.
 Such a policy has `"partial": true`. This changes no decision. It adds a warning to the advice about
 rules without effect, because they can matter for the rest of the traffic.
 

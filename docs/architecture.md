@@ -37,6 +37,7 @@ while typing and shows what the API returns.
 | `Import` | What the importers share: choices, names, and the policy made from a chain |
 | `Iptables` | Reading `iptables-save` and `ip6tables-save` output into chains |
 | `Nftables` | Reading `nft list ruleset` output: words and tables (`Text`), rules (`Rule`), chains |
+| `SecurityGroups` | Reading the output of `aws ec2 describe-security-groups` |
 | `Analyze`, `Render` | Findings and JSON output |
 
 ## Request path

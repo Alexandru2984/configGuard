@@ -17,11 +17,12 @@ lake build configguard
 .lake/build/bin/configguard analyze ../fixtures/policies/misconfigured.json
 ./test.sh                                    # build, axiom audit, all suites
 .lake/build/bin/tests json golden            # some suites
-.lake/build/bin/tests --update golden import-samples nftables-samples compare-samples    # rewrite expected output; review the diff
+.lake/build/bin/tests --update golden import-samples nftables-samples aws-samples compare-samples    # rewrite expected output; review the diff
 ```
 
-`configguard import-iptables FILE` and `configguard import-nftables FILE` print the policy made from
-[iptables](iptables.md) or [nftables](nftables.md) rules.
+`configguard import-iptables FILE`, `import-nftables FILE` and `import-aws-security-groups FILE` print the policy
+made from [iptables](iptables.md) rules, [nftables](nftables.md) rules or
+[AWS security groups](aws-security-groups.md).
 `configguard analyze` exits with 0 if all invariants hold and the analysis is complete, 1 if not, and
 2 if the policy is rejected. The import exits with 0 or 2.
 

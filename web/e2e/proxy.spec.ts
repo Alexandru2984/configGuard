@@ -58,10 +58,15 @@ const tables = {
   text: "table ip t { chain c { type filter hook input priority 0; policy drop; }; }",
 };
 
+const groups = {
+  text: '{"SecurityGroups": [{"GroupId": "sg-1", "GroupName": "a", "IpPermissions": []}]}',
+};
+
 for (const [path, data, requests] of [
   ["/api/v1/analyses", policy, 16],
   ["/api/v1/imports/iptables", rules, 21],
   ["/api/v1/imports/nftables", tables, 21],
+  ["/api/v1/imports/aws-security-groups", groups, 21],
   ["/api/v1/comparisons", { before: policy, after: policy }, 16],
 ] as const) {
   test(`limits ${path} per client address`, async ({ request }) => {

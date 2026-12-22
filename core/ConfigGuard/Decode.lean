@@ -455,14 +455,22 @@ private def versions (j : Json) : Decoder (Option (Policy × Policy)) := do
   if let some i := incomparable before after then report i.kind i.path i.code i.message
   return some (before, after)
 
-/-- An object in which every value is a string. -/
-private def strings (allowed required : List String) (j : Json) :
-    Decoder (Option (List (String × String))) := do
+/-- An object in which every value is a string or, for the fields in `lists`, an array of strings. -/
+private def strings (allowed required lists : List String) (j : Json) :
+    Decoder (Option (List (String × List String))) := do
   let some (.obj fields) ← object "" allowed required j | return none
   let mut out := #[]
   for (key, value) in fields do
-    if let .str s := value then out := out.push (key, s)
-    else report .schema s!"/{key}" "wrong_type" "Expected a string."
+    let isList := lists.contains key
+    let texts? := match value with
+      | .str s => if isList then none else some [s]
+      | .arr items => if isList then items.toList.mapM fun
+          | .str s => some s
+          | _ => none
+        else none
+      | _ => none
+    if let some texts := texts? then out := out.push (key, texts)
+    else report .schema s!"/{key}" "wrong_type" s!"Expected {if isList then "a list of strings" else "a string"}."
   return some out.toList
 
 end Decode
@@ -476,7 +484,7 @@ private def decoded {α : Type} (d : Decode.Decoder (Option α)) : Except (Array
 def decodePolicy (j : Json) : Except (Array Issue) Policy := decoded (Decode.policy j)
 
 /-- Reads JSON text. -/
-private def readJson (input : ByteArray) (limit : Nat := Limits.bytes) :
+def readJson (input : ByteArray) (limit : Nat := Limits.bytes) :
     Except (Array Issue) Json :=
   if input.size > limit then
     .error #[{ kind := .syntax, code := "document_too_large",
@@ -496,9 +504,9 @@ def readPolicy (input : ByteArray) : Except (Array Issue) Policy :=
 def readVersions (input : ByteArray) : Except (Array Issue) (Policy × Policy) := do
   decoded (Decode.versions (← readJson input Limits.comparisonBytes))
 
-/-- Reads an object of strings with the given fields. -/
-def readStrings (allowed required : List String) (input : ByteArray) :
-    Except (Array Issue) (List (String × String)) := do
-  decoded (Decode.strings allowed required (← readJson input))
+/-- Reads an object of strings, and of lists of strings, with the given fields. -/
+def readStrings (allowed required lists : List String) (input : ByteArray) :
+    Except (Array Issue) (List (String × List String)) := do
+  decoded (Decode.strings allowed required lists (← readJson input))
 
 end ConfigGuard

@@ -1,6 +1,6 @@
 import { type Ref, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "wouter";
-import { ApiError, asApiError, compare, importIptables, validate } from "../api/client";
+import { ApiError, asApiError, compare, importRules, validate } from "../api/client";
 import type { Comparison, ImportedPolicy, Issue } from "../api/types";
 import { ComparisonView, type Side } from "../components/ComparisonView";
 import Editor, { type EditorHandle } from "../components/Editor";
@@ -10,7 +10,7 @@ import { Message } from "../components/Message";
 import { OpenFile } from "../components/OpenFile";
 import { DEFAULT_MAX_BYTES, unusable } from "../lib/document";
 import { downloadJson } from "../lib/download";
-import { isIptables } from "../lib/iptables";
+import { chainIn, ruleFormat } from "../lib/rules";
 import { versionPair, versionPairs } from "../lib/samples";
 import { useVersion } from "../lib/useVersion";
 
@@ -33,8 +33,11 @@ type State =
 const titles: Record<Side, string> = { before: "Current version", after: "New version" };
 
 async function read(text: string, selection: Selection, signal: AbortSignal): Promise<Source> {
-  if (isIptables(text)) {
-    const imported = await importIptables(JSON.stringify({ text, ...selection }), signal);
+  const format = ruleFormat(text);
+  if (format) {
+    const chain = selection.chain && chainIn(format, selection.chain);
+    const body = JSON.stringify({ text, ...selection, chain });
+    const imported = await importRules(format, body, signal);
     return { policy: JSON.stringify(imported.policy), imported };
   }
   // Checked alone, so that positions in errors refer to this document.
@@ -51,7 +54,7 @@ function questionOf({ before, after }: Sources) {
   return {
     ...first,
     families: first.families.filter((f) => all.every((i) => i.families.includes(f))),
-    chains: [...new Set(all.flatMap((i) => i.chains))],
+    chains: [...new Set(all.flatMap((i) => i.chains.map((c) => chainIn(first.format, c))))],
     interfaces: [...new Set(all.flatMap((i) => i.interfaces))],
   };
 }
@@ -216,8 +219,8 @@ export default function Compare() {
         <div aria-live="polite">
           {state.kind === "idle" && (
             <Message>
-              Put the rules you have now on one side and the ones you want to apply on the other, as{" "}
-              <code>iptables-save</code> output or as{" "}
+              Put the rules you have now on one side and the ones you want to apply on the other, as
+              the output of <code>iptables-save</code> or <code>nft list ruleset</code>, or as{" "}
               <Link href="/docs" className="link">
                 policies
               </Link>

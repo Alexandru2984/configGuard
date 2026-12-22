@@ -1,11 +1,26 @@
-import type { ImportedPolicy, Report } from "../api/types";
+import type { ImportedPolicy, Report, RuleFormat } from "../api/types";
 
-/** Text in the first part of a document that only iptables writes. */
-const start = /^(?:\*(?:filter|nat|mangle|raw|security)\s*$|(?:\[\d+:\d+\] )?-[PNA] \S)/m;
+/** Text at the start of a line that only occurs in rules of this format. */
+const signs: [RuleFormat, RegExp][] = [
+  ["iptables", /^(?:\*(?:filter|nat|mangle|raw|security)\s*$|(?:\[\d+:\d+\] )?-[PNA] \S)/m],
+  [
+    "nftables",
+    /^(?:#!\S*\/nft\b|flush ruleset|\s*table (?:(?:inet|ip6?|arp|bridge|netdev) )?\S+ \{)/m,
+  ],
+];
 
-/** Whether a text is the output of `iptables-save` or `iptables -S`. */
-export function isIptables(text: string): boolean {
-  return start.test(text.slice(0, 4000));
+/** The part of a document that is enough to recognize its format. */
+export const SIGN_LENGTH = 4000;
+
+/** Which firewall wrote a text. Everything else is taken for a policy document. */
+export function ruleFormat(text: string): RuleFormat | null {
+  const start = text.slice(0, SIGN_LENGTH);
+  return signs.find(([, sign]) => sign.test(start))?.[0] ?? null;
+}
+
+/** The chain of iptables or the hook of nftables that stands for the same traffic. */
+export function chainIn(format: RuleFormat, chain: string): string {
+  return format === "iptables" ? chain.toUpperCase() : chain.toLowerCase();
 }
 
 /** Something to say about a line of the editor. */

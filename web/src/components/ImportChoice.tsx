@@ -15,7 +15,8 @@ interface Props {
 
 /** Which family, chain and interfaces the result is about, with the other possibilities. */
 export function ImportChoice({ imported, onChange }: Props) {
-  const { family, families, chain, chains, inInterface, outInterface, interfaces } = imported;
+  const { format, family, families, chain, chains, inInterface, outInterface, interfaces } =
+    imported;
   const current = { family, chain, inInterface, outInterface };
   const choice = (label: string, value: string, onSelect: (value: string) => void) => (
     <label className="flex items-center gap-2">
@@ -53,7 +54,7 @@ export function ImportChoice({ imported, onChange }: Props) {
         </label>
       )}
       <label className="flex items-center gap-2">
-        <span>New connections in chain</span>
+        <span>New connections {format === "nftables" ? "at hook" : "in chain"}</span>
         <select
           className="button font-medium"
           value={chain}
@@ -65,9 +66,9 @@ export function ImportChoice({ imported, onChange }: Props) {
           ))}
         </select>
       </label>
-      {chain !== "OUTPUT" &&
+      {chain.toLowerCase() !== "output" &&
         choice("arriving on", inInterface, (name) => onChange({ ...current, inInterface: name }))}
-      {chain !== "INPUT" &&
+      {chain.toLowerCase() !== "input" &&
         choice("leaving on", outInterface, (name) => onChange({ ...current, outInterface: name }))}
     </fieldset>
   );

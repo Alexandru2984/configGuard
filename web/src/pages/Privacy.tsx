@@ -13,9 +13,9 @@ export function Privacy() {
       </p>
       <h2>Your policy</h2>
       <p>
-        The policy or the iptables output is sent to the server over HTTPS, analyzed in memory and
-        discarded when the request ends. It is not written to a database, a file or a log. The same
-        holds for both versions in a comparison and for its result.
+        The policy or the firewall rules are sent to the server over HTTPS, analyzed in memory and
+        discarded when the request ends. They are not written to a database, a file or a log. The
+        same holds for both versions in a comparison and for its result.
       </p>
       <h2>Saved reports</h2>
       {version && !version.storage.enabled ? (
@@ -25,8 +25,8 @@ export function Privacy() {
           <p>
             A report is saved only if you select that option. It contains the name and description
             of the policy, the identifiers and descriptions of rules, invariants and queries, zone
-            names, and the addresses and ports of example packets. For iptables rules, the
-            description of a rule is its original text.
+            names, and the addresses and ports of example packets. For iptables and nftables rules,
+            the description of a rule is its original text.
           </p>
           <ul>
             <li>

@@ -3,6 +3,7 @@ import threeTierNext from "../../../fixtures/comparisons/three-tier-next.json?ra
 import threeTierReordered from "../../../fixtures/comparisons/three-tier-reordered.json?raw";
 import server from "../../../fixtures/iptables/server.rules?raw";
 import server6 from "../../../fixtures/iptables/server6.rules?raw";
+import nftables from "../../../fixtures/nftables/server.nft?raw";
 import dualStack from "../../../fixtures/policies/dual-stack.json?raw";
 import misconfigured from "../../../fixtures/policies/misconfigured.json?raw";
 import threeTier from "../../../fixtures/policies/three-tier.json?raw";
@@ -28,6 +29,7 @@ export const samples: Sample[] = [
   { key: "misconfigured", label: "Misconfigured edge firewall", text: misconfigured },
   { key: "three-tier", label: "Three-tier web application", text: threeTier },
   { key: "iptables", label: "iptables rules of a server", text: server + server6 },
+  { key: "nftables", label: "nftables rules of a server", text: nftables },
   { key: "dual-stack", label: "Web server with IPv4 and IPv6", text: dualStack },
   { key: "blank", label: "Empty policy", text: blank },
 ];

@@ -66,7 +66,7 @@ test("analyzes iptables rules, line by line and per interface @phone", async ({ 
   const rules = await readFile("../fixtures/iptables/docker.rules", "utf8");
   await page.goto("/");
   await page.getByRole("link", { name: "Check your rules" }).click();
-  await expect(page.getByText(/ip6tables-save, or a policy document/)).toBeVisible();
+  await expect(page.getByText(/nft list ruleset, or a policy document/)).toBeVisible();
   await replaceDocument(page, rules);
   await analyze(page);
   await expect(page.getByText(/from eth0 to docker0/)).toBeVisible();
@@ -111,6 +111,33 @@ test("analyzes the rules of both address families @phone", async ({ page }) => {
     page.getByText(/Example packet: tcp from \[2001:db8:f::1\]:40000/).first(),
   ).toBeAttached();
   await expect(page.getByLabel("Rules for")).toBeHidden();
+  await noViolations(page);
+  await noHorizontalScroll(page);
+});
+
+test("analyzes nftables rules with several chains at a hook @phone", async ({ page }) => {
+  await page.goto("/analyze?sample=nftables");
+  // Verdicts are the colored words, and the text is not checked as JSON.
+  await expect(editor(page).locator(".cm-allow", { hasText: "accept" }).first()).toBeVisible();
+  await expect(editor(page).locator(".cm-lintRange-error")).toHaveCount(0);
+  await analyze(page);
+  await expect(page.getByText(/f2b-chain \(inet f2b-table\), input \(inet filter\)/)).toBeVisible();
+  await page.getByRole("button", { name: "Show rule input-7 in the editor" }).first().click();
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    "\t\tip saddr 192.0.2.66 tcp dport 8080 drop",
+  );
+  await page.getByLabel("Rules for").selectOption("IPv6");
+  await expect(page.getByText(/New IPv6 connections to this host/)).toBeVisible();
+  await noViolations(page);
+  await noHorizontalScroll(page);
+
+  await replaceDocument(page, await readFile("../fixtures/nftables/docker.nft", "utf8"));
+  await analyze(page);
+  await expect(page.getByText(/from eth0 to docker0/)).toBeVisible();
+  await page.getByLabel("arriving on").selectOption("docker0");
+  await page.getByLabel("leaving on").selectOption("eth0");
+  await expect(page.getByText(/from docker0 to eth0/)).toBeVisible();
   await noViolations(page);
   await noHorizontalScroll(page);
 });

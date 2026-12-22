@@ -1,4 +1,12 @@
-import type { Analysis, Comparison, ImportedPolicy, Issue, Validation, Version } from "./types";
+import type {
+  Analysis,
+  Comparison,
+  ImportedPolicy,
+  Issue,
+  RuleFormat,
+  Validation,
+  Version,
+} from "./types";
 
 /** Longer than the server needs for a full queue of worst-case analyses. */
 const TIMEOUT_MS = 60_000;
@@ -100,8 +108,13 @@ export function compare(before: string, after: string, signal: AbortSignal): Pro
   });
 }
 
-export function importIptables(body: string, signal: AbortSignal): Promise<ImportedPolicy> {
-  return request("/imports/iptables", {
+/** Turns firewall rules into a policy. The body has the text and the choices. */
+export function importRules(
+  format: RuleFormat,
+  body: string,
+  signal: AbortSignal,
+): Promise<ImportedPolicy> {
+  return request(`/imports/${format}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body,

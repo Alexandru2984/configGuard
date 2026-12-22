@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import reordered from "../../../fixtures/comparisons/expected/reordered.json";
 import server from "../../../fixtures/comparisons/expected/server.json";
 import imported from "../../../fixtures/iptables/expected/server.json";
+import tables from "../../../fixtures/nftables/expected/server.json";
 import type { Comparison, Issue } from "../api/types";
 import { ComparisonView } from "../components/ComparisonView";
 import type Editor from "../components/Editor";
@@ -100,6 +101,31 @@ describe("Compare", () => {
     await waitFor(() => expect(calls).toHaveLength(6));
     for (const call of calls.slice(3, 5))
       expect(JSON.parse(call.body)).toMatchObject({ chain: "INPUT", inInterface: "wg0" });
+  });
+
+  it("compares iptables with nftables rules", async () => {
+    const calls = api({
+      "/imports/iptables": () => json(200, imported),
+      "/imports/nftables": () => json(200, tables),
+      "/comparisons": () => json(200, complete),
+    });
+    render(<Compare />);
+    type("New version", "table inet filter {\n}\n");
+    await start();
+    expect(await screen.findByText("1 newly allowed, 1 newly denied")).toBeVisible();
+    // The hook of nftables, which is read first, is a chain of iptables.
+    expect(calls.map((c) => c.path)).toEqual([
+      "/imports/nftables",
+      "/imports/iptables",
+      "/comparisons",
+    ]);
+    expect(JSON.parse(calls[1]?.body ?? "")).toMatchObject({ chain: "INPUT" });
+    const choice = screen.getByLabelText("New connections at hook");
+    expect([...choice.querySelectorAll("option")].map((o) => o.textContent)).toEqual([
+      "input",
+      "forward",
+      "output",
+    ]);
   });
 
   it("shows problems next to the version that has them", async () => {

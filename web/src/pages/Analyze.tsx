@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "wouter";
-import { type ApiError, analyze, asApiError, importIptables } from "../api/client";
+import { type ApiError, analyze, asApiError, importRules } from "../api/client";
 import type { Analysis, Family, ImportedPolicy, Issue, Report } from "../api/types";
 import Editor, { type EditorHandle } from "../components/Editor";
 import { Failure } from "../components/Failure";
@@ -10,8 +10,8 @@ import { OpenFile } from "../components/OpenFile";
 import { ReportView } from "../components/ReportView";
 import { DEFAULT_MAX_BYTES, unusable } from "../lib/document";
 import { downloadJson } from "../lib/download";
-import { isIptables, lineNotes } from "../lib/iptables";
 import { familyLabel } from "../lib/labels";
+import { lineNotes, ruleFormat } from "../lib/rules";
 import { samples, sampleText } from "../lib/samples";
 import { useVersion } from "../lib/useVersion";
 
@@ -51,10 +51,10 @@ export default function Analyze() {
 
   async function run(selection: Selection = {}) {
     const text = editor.current?.getText() ?? "";
-    const rules = isIptables(text);
-    const body = rules ? JSON.stringify({ text, ...selection }) : text;
+    const format = ruleFormat(text);
+    const body = format ? JSON.stringify({ text, ...selection }) : text;
     setFileError(null);
-    if (!rules) setImported(null);
+    if (!format) setImported(null);
     running.current?.abort();
     const problem = unusable(text, body, maxBytes);
     if (problem) {
@@ -66,7 +66,7 @@ export default function Analyze() {
     setState({ kind: "running" });
     setStale(false);
     try {
-      const source = rules ? await importIptables(body, controller.signal) : null;
+      const source = format ? await importRules(format, body, controller.signal) : null;
       if (controller.signal.aborted) return;
       setImported(source);
       const document = source ? JSON.stringify(source.policy) : text;
@@ -198,16 +198,16 @@ export default function Analyze() {
           )}
         </div>
         {imported && <ImportChoice imported={imported} onChange={run} />}
-        {imported?.families.length === 1 && <OtherFamily family={imported.family} />}
+        {imported?.families.length === 1 && <OtherFamily imported={imported} />}
         <div aria-live="polite">
           {state.kind === "idle" && (
             <Message>
-              Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, or
-              write a policy, then analyze it. The{" "}
+              Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, or of{" "}
+              <code>nft list ruleset</code>, or write a policy, then analyze it. The{" "}
               <Link href="/docs" className="link">
                 documentation
               </Link>{" "}
-              describes both.
+              describes all of them.
             </Message>
           )}
           {state.kind === "running" && (
@@ -236,13 +236,23 @@ export default function Analyze() {
 }
 
 /** Linux filters the families separately, which is easy to forget. */
-function OtherFamily({ family }: { family: Family }) {
+function OtherFamily({ imported }: { imported: ImportedPolicy }) {
   const [other, command]: [Family, string] =
-    family === "ipv4" ? ["ipv6", "ip6tables-save"] : ["ipv4", "iptables-save"];
+    imported.family === "ipv4" ? ["ipv6", "ip6tables-save"] : ["ipv4", "iptables-save"];
+  const name = familyLabel[other];
   return (
     <p className="-mt-2 mb-6 max-w-prose text-sm leading-relaxed text-soft">
-      {familyLabel[other]} has rules of its own, which are not in this text. To check them too, add
-      the output of <code>{command}</code>.
+      {imported.format === "nftables" ? (
+        <>
+          No input, forward or output chain in this text filters {name}. If the text is complete,
+          nftables lets all {name} connections through.
+        </>
+      ) : (
+        <>
+          {name} has rules of its own, which are not in this text. To check them too, add the output
+          of <code>{command}</code>.
+        </>
+      )}
     </p>
   );
 }

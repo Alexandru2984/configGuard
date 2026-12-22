@@ -5,8 +5,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import misconfigured from "../../../fixtures/expected/misconfigured.json";
 import imported from "../../../fixtures/iptables/expected/server.json";
 import importedReport from "../../../fixtures/iptables/expected/server-report.json";
+import tables from "../../../fixtures/nftables/expected/server.json";
+import tablesReport from "../../../fixtures/nftables/expected/server-report.json";
 import type Editor from "../components/Editor";
-import type { LineNote } from "../lib/iptables";
+import type { LineNote } from "../lib/rules";
 import Analyze from "./Analyze";
 
 const revealed: unknown[] = [];
@@ -137,6 +139,51 @@ describe("the analysis workspace", () => {
     await userEvent.click(screen.getByRole("button", { name: /\/rules\/0\/source/ }));
     await userEvent.click(screen.getByRole("button", { name: /line 3, column 4/ }));
     expect(revealed).toEqual(["/rules/0/source", [3, 4]]);
+  });
+
+  describe("with nftables rules", () => {
+    const rules = "table inet filter {\n}\n";
+    const analysis = { id: null, createdAt: null, expiresAt: null, report: tablesReport };
+
+    async function analyzeRules(imported: object) {
+      const calls = server((url) =>
+        Promise.resolve(json(200, url.includes("/imports/") ? imported : analysis)),
+      );
+      render(<Analyze />);
+      fireEvent.change(screen.getByRole("textbox", { name: "Policy document" }), {
+        target: { value: rules },
+      });
+      await start();
+      await screen.findByRole("button", { name: "Download report" });
+      return calls;
+    }
+
+    it("imports them for one hook and explains the lines", async () => {
+      const calls = await analyzeRules(tables);
+      expect(calls.mock.calls.map(([url]) => url)).toEqual([
+        "/api/v1/imports/nftables",
+        "/api/v1/analyses",
+      ]);
+      expect(notes).toMatchObject({
+        16: "not about new connections",
+        17: "other interface",
+        19: "other address family",
+        22: "never used here",
+      });
+      expect(screen.queryByLabelText("leaving on")).not.toBeInTheDocument();
+      await userEvent.selectOptions(screen.getByLabelText("New connections at hook"), "forward");
+      await waitFor(() => expect(calls).toHaveBeenCalledTimes(4));
+      expect(JSON.parse(String(calls.mock.calls[2]?.[1].body))).toEqual({
+        text: rules,
+        family: "ipv4",
+        chain: "forward",
+      });
+    });
+
+    it("says that the other family is not filtered", async () => {
+      await analyzeRules({ ...tables, families: ["ipv4"] });
+      expect(screen.getByText(/nftables lets all IPv6 connections through/)).toBeVisible();
+    });
   });
 
   describe("with iptables rules", () => {

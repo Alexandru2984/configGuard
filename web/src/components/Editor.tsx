@@ -9,6 +9,7 @@ import {
   type Range as Marked,
   StateEffect,
   StateField,
+  Text,
 } from "@codemirror/state";
 import {
   Decoration,
@@ -27,8 +28,9 @@ import {
 } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
-import { isIptables, type LineNote } from "../lib/iptables";
+import type { RuleFormat } from "../api/types";
 import { language, locateAll, locateById, locatePointer, type Range } from "../lib/locate";
+import { type LineNote, ruleFormat, SIGN_LENGTH } from "../lib/rules";
 
 export interface EditorHandle {
   getText(): string;
@@ -82,40 +84,48 @@ const highlight = HighlightStyle.define([
   { tag: [tags.separator, tags.brace, tags.squareBracket], color: "var(--soft)" },
 ]);
 
-/** Allow and deny are the only colored words, as everywhere else. */
-const actions = new MatchDecorator({
-  regexp: /"(allow|deny)"|-j (?:(ACCEPT)|DROP|REJECT)\b/g,
-  decoration: (match) =>
-    Decoration.mark({ class: `cm-${match[1] ?? (match[2] ? "allow" : "deny")}` }),
-});
+/** Colors words by whether the first group matches. */
+function colorActions(regexp: RegExp): Extension {
+  const actions = new MatchDecorator({
+    regexp,
+    decoration: (match) => Decoration.mark({ class: match[1] ? "cm-allow" : "cm-deny" }),
+  });
+  return ViewPlugin.fromClass(
+    class {
+      decorations: DecorationSet;
+      constructor(view: EditorView) {
+        this.decorations = actions.createDeco(view);
+      }
+      update(update: ViewUpdate) {
+        this.decorations = actions.updateDeco(update, this.decorations);
+      }
+    },
+    { decorations: (plugin) => plugin.decorations },
+  );
+}
 
-/** Policies are JSON and are checked while typing. iptables rules are plain text. */
+/**
+ * Policies are JSON and are checked while typing. Firewall rules are plain text. Allow and deny are
+ * the only colored words, as everywhere else.
+ */
+const formats: Record<RuleFormat | "policy", Extension> = {
+  policy: [language, linter(jsonParseLinter()), colorActions(/"(?:(allow)|deny)"/g)],
+  iptables: colorActions(/-j (?:(ACCEPT)|DROP|REJECT)\b/g),
+  nftables: colorActions(/\b(?:(accept)|drop|reject)\b/g),
+};
 const format = new Compartment();
 
-function formatOf(text: string): Extension {
-  return isIptables(text) ? [] : [language, linter(jsonParseLinter())];
+function formatOf(document: Text): Extension {
+  return formats[ruleFormat(document.sliceString(0, SIGN_LENGTH)) ?? "policy"];
 }
 
 /** Switches the format together with the change that makes it necessary. */
 const detectFormat = EditorState.transactionExtender.of((transaction) => {
   if (!transaction.docChanged) return null;
-  const text = transaction.newDoc.sliceString(0, 4000);
-  if (isIptables(text) === isIptables(transaction.startState.doc.sliceString(0, 4000))) return null;
-  return { effects: format.reconfigure(formatOf(text)) };
+  const next = formatOf(transaction.newDoc);
+  if (next === formatOf(transaction.startState.doc)) return null;
+  return { effects: format.reconfigure(next) };
 });
-
-const actionColors = ViewPlugin.fromClass(
-  class {
-    decorations: DecorationSet;
-    constructor(view: EditorView) {
-      this.decorations = actions.createDeco(view);
-    }
-    update(update: ViewUpdate) {
-      this.decorations = actions.updateDeco(update, this.decorations);
-    }
-  },
-  { decorations: (plugin) => plugin.decorations },
-);
 
 class Note extends WidgetType {
   constructor(
@@ -206,13 +216,12 @@ export default function Editor({ ref, label, initialText, onChange }: Props) {
           highlightActiveLineGutter(),
           // Tab is not bound, so keyboard users can leave the editor with it.
           keymap.of([...defaultKeymap, ...historyKeymap]),
-          format.of(formatOf(initial.current)),
+          format.of(formatOf(Text.of(initial.current.split("\n")))),
           detectFormat,
           placeholder(
-            "Paste the output of iptables-save and ip6tables-save, or a policy document.",
+            "Paste the output of iptables-save, ip6tables-save or nft list ruleset, or a policy document.",
           ),
           syntaxHighlighting(highlight),
-          actionColors,
           ruleNotes,
           theme,
           EditorView.lineWrapping,

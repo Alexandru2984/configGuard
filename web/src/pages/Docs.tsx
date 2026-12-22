@@ -66,7 +66,24 @@ export function Docs() {
       </p>
       <p>
         Only the filter table is read. Addresses are those after destination NAT, so for Docker they
-        are the addresses of containers. Native nftables rules are rejected.
+        are the addresses of containers.
+      </p>
+      <h2>nftables rules</h2>
+      <p>
+        Paste the output of <code>nft list ruleset</code>, not the file that you load: variables,
+        includes and names of services are not read. If iptables made the rules, prefer{" "}
+        <code>iptables-save</code>, because <code>nft</code> cannot print all of them.
+      </p>
+      <p>
+        One hook is analyzed at a time: <code>input</code>, <code>forward</code> or{" "}
+        <code>output</code>. A packet has to pass <strong>every chain</strong> at the hook, so{" "}
+        <code>accept</code> in one table does not open a port that another table drops. The result
+        combines these chains and names all of them. Sets and maps are read with their entries,
+        unless rules or timeouts change them; such a set makes a rule conditional.
+      </p>
+      <p>
+        Everything else is as for iptables: new connections, chosen interfaces, IPv4 or IPv6, and
+        conditional rules for what cannot be analyzed. NAT and chains at other hooks are not read.
       </p>
       <h2>Comparing two versions</h2>
       <p>
@@ -77,8 +94,9 @@ export function Docs() {
       </p>
       <p>
         A conditional rule whose conditions did not change is taken to apply to the same packets in
-        both versions. For iptables rules, one chain and one choice of interfaces is compared at a
-        time, so repeat the comparison for the others.
+        both versions. For iptables and nftables rules, one chain or hook and one choice of
+        interfaces is compared at a time, so repeat the comparison for the others. The two versions
+        can have different formats, for example before and after a move to nftables.
       </p>
       <h2>The policy document</h2>
       <pre className="whitespace-pre-wrap break-words bg-sunken p-4 font-mono text-[13px] leading-relaxed">

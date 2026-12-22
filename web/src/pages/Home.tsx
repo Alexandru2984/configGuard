@@ -44,8 +44,8 @@ export function Home() {
             that gets through.
           </p>
           <p className="mt-4 max-w-lg leading-relaxed text-soft">
-            Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, or
-            describe a policy yourself.
+            Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code> or of{" "}
+            <code>nft list ruleset</code>, or describe a policy yourself.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link
@@ -112,7 +112,10 @@ export function Home() {
               <li>If an invariant is said to hold, no packet of the model breaks it.</li>
               <li>Deleting all unused and redundant rules together changes no decision.</li>
               <li>If two versions are said to decide alike, no packet is treated differently.</li>
-              <li>The rule list made from iptables chains allows whatever the chains allow.</li>
+              <li>
+                The rule list made from iptables or nftables chains allows whatever the chains
+                allow.
+              </li>
             </ul>
           </div>
           <div>

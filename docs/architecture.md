@@ -26,7 +26,8 @@ while typing and shows what the API returns.
 | Module | Content |
 |---|---|
 | `Interval`, `Box` | Exact set operations on products of intervals |
-| `Address` | IPv4 and IPv6 addresses and prefixes on one number line |
+| `Number`, `Address` | Numbers in text; IPv4 and IPv6 addresses and prefixes on one number line |
+| `AddressText` | How addresses can be written, and proofs that they are read this way |
 | `Model`, `Eval` | Packets, rules, first-match semantics |
 | `Search` | Bounded search for a packet with a given decision |
 | `Prune` | Unused and redundant rules |

@@ -17,6 +17,12 @@ range.
 | An action that a packet can get when some conditional rules apply is found by looking at one possibility | `favoring_complete` | `Eval.lean` |
 | Ordering by priority keeps all rules and sorts them | `orderByPriority_perm`, `orderByPriority_sorted` | `Policy.lean` |
 | A prefix contains the addresses that agree on its leading bits, and no others; none is of the other family | `Prefix.mem_toInterval_iff_bits`, `Prefix.mem_family` | `Address.lean` |
+| A decimal number is read exactly if it has no sign, space or leading zero, and it gets the value that is printed this way | `parseDecimal_eq_some` | `Number.lean` |
+| An IPv4 address is read exactly if it is written as four decimal numbers up to 255 with dots | `IPv4.parse_eq_some` | `AddressText.lean` |
+| An IPv6 address is read exactly if it has one of the notations of RFC 4291, and as the address it denotes | `IPv6.parse_eq_some` | `AddressText.lean` |
+| A prefix is read exactly if it is an address, or an address, a slash and a length that its family allows; it stays within its family | `Prefix.parse_eq_some`, `Prefix.parse_mem_family` | `AddressText.lean` |
+| A range is read exactly if it is two addresses of one family with a dash between them | `Address.parseRange_eq_some` | `AddressText.lean` |
+| An address that ConfigGuard prints reads back as the same address | `Address.parse_render` | `AddressText.lean` |
 | The packets that the search looks at are all packets with valid fields and two addresses of one family | `mem_allPackets` | `Model.lean` |
 | Cutting one box out of another is exact | `Box.mem_diff` | `Box.lean` |
 | A reported example packet is well-formed, matches the condition and gets the reported action | `findPacket_found` | `Search.lean` |
@@ -50,6 +56,14 @@ matched boxes out of it. No addresses or ports are enumerated, so a `/0` costs a
 All addresses are numbers on one line, first those of IPv4 and then those of IPv6. This way one interval
 type is enough, and the proofs about rules, search and comparison are the same for both families.
 
+### Reading addresses
+
+"Read exactly if" goes both ways: a text that is not a notation of an address is rejected, and every
+notation is accepted and gives the address that was written. For IPv6, `IPv6.Written` in
+`AddressText.lean` defines the notations without mentioning the reader: groups of one to four digits in
+either case, `::` once for one or more groups of zeros, and an IPv4 address in place of the last two
+groups. IPv4 addresses and numbers have only one notation, so there the definition is the printed form.
+
 ### Axioms
 
 `core/Tests/Axioms.lean` runs with every build. It fails if any theorem of the engine depends on
@@ -60,8 +74,9 @@ library, not Mathlib.
 ## Tested, not proved
 
 - **Reading JSON and decoding it into a policy** (`Json.lean`, `Decode.lean`). A mistake here would
-  make the analyzer reason correctly about the wrong policy. This includes that `any` and all listed
-  addresses stay within the families of the policy. There are tests for every rejection code, for
+  make the analyzer reason correctly about the wrong policy. Only the reading of numbers, addresses,
+  prefixes and ranges is proved, not which field they are taken from and what the decoder makes of them.
+  This includes that `any` and all listed addresses stay within the families of the policy. There are tests for every rejection code, for
   boundary values and for hand-computed evaluations.
 - **Reading iptables rules** (`Iptables.lean`): the text, the conditions that depend on interfaces and
   connection states, and the meaning of each option. [iptables.md](iptables.md) documents them. Random

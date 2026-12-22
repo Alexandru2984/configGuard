@@ -1,6 +1,8 @@
 import ConfigGuard.Interval
 import ConfigGuard.Box
+import ConfigGuard.Number
 import ConfigGuard.Address
+import ConfigGuard.AddressText
 import ConfigGuard.Model
 import ConfigGuard.Eval
 import ConfigGuard.Chain

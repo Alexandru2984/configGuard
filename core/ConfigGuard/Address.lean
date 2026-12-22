@@ -1,4 +1,5 @@
 import ConfigGuard.Interval
+import ConfigGuard.Number
 
 /-!
 # Addresses and prefixes
@@ -6,19 +7,12 @@ import ConfigGuard.Interval
 All addresses are numbers on one line: first the IPv4 addresses, then the IPv6 addresses. A set of
 addresses of both families is therefore an ordinary union of intervals.
 
-The parsers are strict: decimal numbers have no leading zeros (some tools read `010` as octal), and
-IPv6 addresses have no zone. Parsing itself is covered by tests; the meaning of a parsed prefix is
-proved.
+This module has the meaning of prefixes and the readers. The readers are strict: decimal numbers have no
+leading zeros, and IPv6 addresses have no zone. `AddressText.lean` proves which texts they accept, and as
+what.
 -/
 
 namespace ConfigGuard
-
-/-- A decimal number of at most `maxDigits` digits without a leading zero. -/
-def parseDecimal (maxDigits : Nat) (s : String) : Option Nat :=
-  let cs := s.toList
-  if cs.isEmpty || cs.length > maxDigits || !cs.all Char.isDigit then none
-  else if cs.length > 1 && cs.head? == some '0' then none
-  else some (cs.foldl (fun n c => n * 10 + (c.toNat - '0'.toNat)) 0)
 
 namespace IPv4
 
@@ -26,63 +20,88 @@ namespace IPv4
 def render (a : Nat) : String :=
   s!"{a / 2 ^ 24 % 256}.{a / 2 ^ 16 % 256}.{a / 2 ^ 8 % 256}.{a % 256}"
 
-private def parseOctet (s : String) : Option Nat :=
-  (parseDecimal 3 s).filter (· < 256)
-
-/-- Parses strict dotted decimal notation. -/
-def parse (s : String) : Option Nat :=
-  match (s.splitOn ".").map parseOctet with
-  | [some a, some b, some c, some d] => some (a * 2 ^ 24 + b * 2 ^ 16 + c * 2 ^ 8 + d)
+/-- Reads strict dotted decimal notation. -/
+def ofChars (cs : List Char) : Option Nat :=
+  match (cs.splitOn '.').map (decimalOf 3) with
+  | [some a, some b, some c, some d] =>
+    if a < 256 ∧ b < 256 ∧ c < 256 ∧ d < 256 then
+      some (a * 2 ^ 24 + b * 2 ^ 16 + c * 2 ^ 8 + d) else none
   | _ => none
+
+def parse (s : String) : Option Nat := ofChars s.toList
 
 end IPv4
 
 namespace IPv6
 
+/-- The groups of 16 bits, from the first to the last. -/
+def groups (a : Nat) : List Nat := (List.range 8).map fun i => a / 2 ^ (16 * (7 - i)) % 65536
+
+/-- How many zeros a list begins with. -/
+def leadingZeros (gs : List Nat) : Nat := (gs.takeWhile (· == 0)).length
+
 /-- The recommended notation (RFC 5952): lower case, with `::` for the longest run of zeros. -/
 def render (a : Nat) : String :=
-  let groups := (List.range 8).map fun i => a / 2 ^ (16 * (7 - i)) % 65536
-  let zeros (i : Nat) : Nat := ((groups.drop i).takeWhile (· == 0)).length
+  let zeros (i : Nat) : Nat := leadingZeros ((groups a).drop i)
   let longest := (List.range 8).foldl (fun best i => if zeros i > zeros best then i else best) 0
-  let text (gs : List Nat) : String :=
+  if zeros longest < 2 then text (groups a)
+  else text ((groups a).take longest) ++ "::" ++ text ((groups a).drop (longest + zeros longest))
+where
+  text (gs : List Nat) : String :=
     ":".intercalate (gs.map fun g => String.ofList (Nat.toDigits 16 g))
-  if zeros longest < 2 then text groups
-  else s!"{text (groups.take longest)}::{text (groups.drop (longest + zeros longest))}"
 
-private def hexDigit (c : Char) : Option Nat :=
-  if c.isDigit then some (c.toNat - '0'.toNat)
-  else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 'a'.toNat + 10)
-  else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 'A'.toNat + 10)
+/-- Reads a group of up to four hexadecimal digits. -/
+def groupOf (cs : List Char) : Option Nat :=
+  if cs.length ≤ 4 then
+    match (cs.map Char.toLower).mapM (digitOf 16) with
+    | some [] | none => none
+    | some digits => some (valueOf 16 digits)
   else none
 
-private def parseGroup (s : String) : Option Nat := do
-  guard (0 < s.length && s.length ≤ 4)
-  let digits ← s.toList.mapM hexDigit
-  return digits.foldl (fun n d => n * 16 + d) 0
+/-- Reads the texts between colons. The last one of an address may be two groups, written as IPv4. -/
+def groupsOf (atEnd : Bool) : List (List Char) → Option (List Nat)
+  | [] => none
+  | [last] =>
+    if atEnd ∧ '.' ∈ last then (IPv4.ofChars last).map fun a => [a / 65536, a % 65536]
+    else (groupOf last).map ([·])
+  | part :: next :: rest =>
+    match groupOf part, groupsOf atEnd (next :: rest) with
+    | some g, some gs => some (g :: gs)
+    | _, _ => none
 
-/-- Groups separated by colons. At the end of an address, the last two may be written as IPv4. -/
-private def parseGroups (atEnd : Bool) (s : String) : Option (List Nat) := do
-  if s.isEmpty then return []
-  let parts := s.splitOn ":"
-  let last := parts.getLastD ""
-  let ending ← if atEnd && last.contains '.' then do
-      let a ← IPv4.parse last
-      pure [a / 65536, a % 65536]
-    else pure [← parseGroup last]
-  return (← parts.dropLast.mapM parseGroup) ++ ending
+/-- Reads what is on one side of `::`, which can be nothing. -/
+def sideOf (atEnd : Bool) (cs : List Char) : Option (List Nat) :=
+  if cs = [] then some [] else groupsOf atEnd (cs.splitOn ':')
 
-/-- Parses an address, in which `::` stands for one or more groups of zeros. -/
-def parse (s : String) : Option Nat := do
-  let groups ← match s.splitOn "::" with
-    | [all] => parseGroups true all
-    | [before, after] => do
-      let before ← parseGroups false before
-      let after ← parseGroups true after
-      guard (before.length + after.length < 8)
-      pure (before ++ List.replicate (8 - before.length - after.length) 0 ++ after)
-    | _ => none
-  guard (groups.length = 8)
-  return groups.foldl (fun n g => n * 65536 + g) 0
+/-- What is before and after the first `::`. -/
+def cut : List Char → Option (List Char × List Char)
+  | [] => none
+  | c :: rest =>
+    if c = ':' ∧ rest.head? = some ':' then some ([], rest.drop 1)
+    else (cut rest).map fun (before, after) => (c :: before, after)
+
+/-- No notation is longer than this one: `ffff:ffff:ffff:ffff:ffff:ffff:255.255.255.255`. -/
+def maxLength : Nat := 45
+
+/-- Reads an address, in which `::` stands for one or more groups of zeros. -/
+def ofChars (cs : List Char) : Option Nat :=
+  if cs.length ≤ maxLength then read cs else none
+where
+  read (cs : List Char) : Option Nat :=
+    match cut cs with
+    | none =>
+      match groupsOf true (cs.splitOn ':') with
+      | some gs => if gs.length = 8 then some (valueOf 65536 gs) else none
+      | none => none
+    | some (before, after) =>
+      match sideOf false before, sideOf true after with
+      | some before, some after =>
+        if before.length + after.length < 8 then
+          some (valueOf 65536 (before ++ List.replicate (8 - before.length - after.length) 0 ++ after))
+        else none
+      | _, _ => none
+
+def parse (s : String) : Option Nat := ofChars s.toList
 
 end IPv6
 
@@ -146,17 +165,17 @@ def family (a : Nat) : Family := if a < firstIPv6 then .ipv4 else .ipv6
 def render (a : Nat) : String :=
   if a < firstIPv6 then IPv4.render a else IPv6.render (a - firstIPv6)
 
-/-- The place of an address of either family. -/
-def parse (s : String) : Option Nat :=
-  if s.contains ':' then (IPv6.parse s).map (firstIPv6 + ·) else IPv4.parse s
+/-- Reads an address of either family as its place. -/
+def ofChars (cs : List Char) : Option Nat :=
+  (IPv4.ofChars cs).or ((IPv6.ofChars cs).map (firstIPv6 + ·))
+
+def parse (s : String) : Option Nat := ofChars s.toList
 
 /-- Reads `a-b`, two addresses of one family in any order. -/
-def parseRange (s : String) : Option (Nat × Nat) := do
-  let [a, b] := s.splitOn "-" | none
-  let a ← parse a
-  let b ← parse b
-  guard (family a = family b)
-  return (a, b)
+def parseRange (s : String) : Option (Nat × Nat) :=
+  match (s.toList.splitOn '-').map ofChars with
+  | [some a, some b] => if family a = family b then some (a, b) else none
+  | _ => none
 
 end Address
 
@@ -181,18 +200,20 @@ def network (c : Prefix) : Nat := c.addr / c.blockSize * c.blockSize
 def toInterval (c : Prefix) : Interval :=
   ⟨c.family.first + c.network, c.family.first + (c.network + c.blockSize - 1)⟩
 
+/-- The prefix of this length around the address at a place. -/
+def around (place len : Nat) : Option Prefix :=
+  if h : len ≤ (Address.family place).bits then
+    some ⟨Address.family place, place - (Address.family place).first, len, h⟩ else none
+
 /-- Reads an address or a prefix. Host bits may be set. -/
-def parse (s : String) : Option Prefix := do
-  let (a, len?) ← match s.splitOn "/" with
-    | [a] => some (a, none)
-    | [a, len] => some (a, some len)
-    | _ => none
-  let place ← Address.parse a
-  let family := Address.family place
-  let len ← match len? with
-    | none => some family.bits
-    | some len => parseDecimal 3 len
-  if h : len ≤ family.bits then some ⟨family, place - family.first, len, h⟩ else none
+def parse (s : String) : Option Prefix :=
+  match s.toList.splitOn '/' with
+  | [address] => (Address.ofChars address).bind fun place => around place (Address.family place).bits
+  | [address, len] =>
+    match Address.ofChars address, decimalOf 3 len with
+    | some place, some len => around place len
+    | _, _ => none
+  | _ => none
 
 theorem blockSize_pos (c : Prefix) : 0 < c.blockSize := Nat.two_pow_pos _
 

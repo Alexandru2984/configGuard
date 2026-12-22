@@ -11,7 +11,7 @@ namespace Tests
 open ConfigGuard
 
 /-- The sample imports: name of the output, name of the rule set and what to select. -/
-private def samples : List (String × String × Iptables.Selection) := [
+private def samples : List (String × String × Import.Selection) := [
   ("server", "server", {}),
   ("docker-in", "docker", { chain := some "FORWARD" }),
   ("docker-between", "docker",
@@ -82,7 +82,7 @@ def importRejected : TestM Unit := do
     | .error issues =>
       check s!"{code} {repr line}" (issues.any fun i => i.code == code && i.line == line)
         (repr issues.toList |>.pretty)
-  let bad (selection : Iptables.Selection) : String :=
+  let bad (selection : Import.Selection) : String :=
     match Iptables.read (input []) selection with
     | .ok _ => ""
     | .error issues => issues[0]!.code
@@ -97,7 +97,7 @@ def importRejected : TestM Unit := do
 def importRules : TestM Unit := do
   let any := Matcher.everything .ipv4
   let tcp := { any with protocols := [⟨6, 6⟩] }
-  let imported (rule : String) (selection : Iptables.Selection := {}) : List (Matcher × Bool) :=
+  let imported (rule : String) (selection : Import.Selection := {}) : List (Matcher × Bool) :=
     match Iptables.read (input [s!"-A INPUT {rule}"]) selection with
     | .ok i => i.policy.rules.map fun r => (r.matcher, r.conditional)
     | .error _ => [(any, true), (any, true)]

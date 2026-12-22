@@ -17,10 +17,11 @@ lake build configguard
 .lake/build/bin/configguard analyze ../fixtures/policies/misconfigured.json
 ./test.sh                                    # build, axiom audit, all suites
 .lake/build/bin/tests json golden            # some suites
-.lake/build/bin/tests --update golden import-samples compare-samples    # rewrite expected output; review the diff
+.lake/build/bin/tests --update golden import-samples nftables-samples compare-samples    # rewrite expected output; review the diff
 ```
 
-`configguard import-iptables FILE` prints the policy made from [iptables rules](iptables.md).
+`configguard import-iptables FILE` and `configguard import-nftables FILE` print the policy made from
+[iptables](iptables.md) or [nftables](nftables.md) rules.
 `configguard analyze` exits with 0 if all invariants hold and the analysis is complete, 1 if not, and
 2 if the policy is rejected. The import exits with 0 or 2.
 
@@ -55,6 +56,17 @@ npm run lint && npm run typecheck && npm test && npm run build
 The contract tests need direct access to the API, because the proxy limits requests per address. The
 address of its container works from the same host; see the metrics example in
 [deployment.md](deployment.md#operation).
+
+`fixtures/nftables/kernel.json` has the answers of a Linux kernel to random nftables rules. After a change to
+the nftables importer, ask about other rules too. This takes about a minute and does not touch the
+firewall of the host, because the kernel runs in an emulator:
+
+```sh
+docker build -t nftables-kernel core/Tests/kernel
+docker run --rm --network none -e SEED=2 nftables-kernel > fixtures/nftables/kernel.json
+(cd core && .lake/build/bin/tests nftables-kernel)
+git restore fixtures/nftables/kernel.json
+```
 
 ## Rules for changes
 

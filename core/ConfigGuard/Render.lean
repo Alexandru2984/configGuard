@@ -1,7 +1,7 @@
 import ConfigGuard.Analyze
 import ConfigGuard.Compare
 import ConfigGuard.Decode
-import ConfigGuard.Iptables
+import ConfigGuard.Import
 
 /-!
 # JSON output
@@ -156,7 +156,8 @@ def summary (p : Policy) : Json := .obj #[
   ("queries", p.queries.length)]
 
 /-- An imported policy, with what was chosen and what else could have been. -/
-def imported (i : Iptables.Imported) : Json := .obj #[
+def imported (i : Import.Imported) : Json := .obj #[
+  ("format", i.format.name),
   ("family", i.family.key),
   ("families", families i.families),
   ("chain", i.chain),

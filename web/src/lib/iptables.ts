@@ -19,6 +19,7 @@ export interface LineNote {
 const reasons: Record<ImportedPolicy["skipped"][number]["reason"], string> = {
   state: "not about new connections",
   interface: "other interface",
+  family: "other address family",
   effect: "does not decide",
   unreachable: "never reached",
 };

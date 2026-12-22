@@ -1,9 +1,4 @@
-import ConfigGuard.Analyze
-import ConfigGuard.Chain
-import ConfigGuard.Decode
-import ConfigGuard.Export
-import Std.Data.HashMap
-import Std.Data.HashSet
+import ConfigGuard.Import
 
 /-!
 # Import of iptables rules
@@ -19,67 +14,7 @@ is proved correct; reading the text and choosing the answers is ordinary code co
 
 namespace ConfigGuard.Iptables
 
-/-- Rules visited while following calls. A chain counts once for every call. -/
-def maxVisited : Nat := 4096
-
-/-- Nesting of calls. -/
-def maxDepth : Nat := 16
-
-/-- Longest interface name in Linux. -/
-def maxInterface : Nat := 15
-
-/-- Why a rule has no counterpart in the policy. -/
-inductive Skip
-  /-- It only applies to connections that are already open, or to unusual packets. -/
-  | state
-  /-- It is about another interface. -/
-  | interface
-  /-- It counts, logs or marks packets, but does not decide. -/
-  | effect
-  /-- No packet gets to it, because the rules before it return, or its chain is called for others. -/
-  | unreachable
-deriving Repr, DecidableEq, Inhabited
-
-def Skip.name : Skip → String
-  | state => "state"
-  | interface => "interface"
-  | effect => "effect"
-  | unreachable => "unreachable"
-
-/-- What to import. Without a value, a likely one is chosen. An empty interface name stands for an
-interface that no rule names. -/
-structure Selection where
-  family : Option Family := none
-  chain : Option String := none
-  input : Option String := none
-  output : Option String := none
-deriving Repr, Inhabited
-
-structure Imported where
-  /-- The families that the text can be read as. -/
-  families : List Family
-  family : Family
-  /-- The built-in chains that can be imported. -/
-  chains : List String
-  /-- The interfaces that the rules name. -/
-  interfaces : List String
-  chain : String
-  input : String
-  output : String
-  policy : Policy
-  /-- The line of each rule of the policy. -/
-  lines : List Nat
-  /-- The lines of rules that were left out. -/
-  skipped : List (Nat × Skip)
-deriving Repr, Inhabited
-
-private def problem (line : Nat) (code message : String) : Issue :=
-  { kind := .semantic, code, message, line }
-
-/-- Input text shortened for use in a message. -/
-private def quote (s : String) : String :=
-  let short := (s.take 60).toString
-  if short.length < s.length then s!"'{short}…'" else s!"'{short}'"
+open Import
 
 /-! ## Lines -/
 
@@ -259,12 +194,6 @@ private def Opt.ofWord : String → Option (Opt × Nat)
 private def knownModules : List String :=
   ["tcp", "udp", "icmp", "icmp6", "state", "conntrack", "comment", "multiport", "iprange"]
 
-private def protocolNumbers : List (String × Nat) := [
-  ("tcp", 6), ("udp", 17), ("icmp", 1), ("igmp", 2), ("ipencap", 4), ("ipip", 4), ("ipv6", 41),
-  ("gre", 47), ("esp", 50), ("ipv6-crypt", 50), ("ah", 51), ("ipv6-auth", 51), ("ospf", 89),
-  ("ospfigp", 89), ("ipv6-icmp", 58), ("icmpv6", 58), ("pim", 103), ("vrrp", 112), ("l2tp", 115),
-  ("sctp", 132), ("ipv6-mh", 135), ("mobility-header", 135), ("udplite", 136)]
-
 /-- A rule while it is read. -/
 private structure Draft where
   family : Family
@@ -274,8 +203,6 @@ private structure Draft where
   /-- Set when a condition is false for new connections on the chosen interfaces. -/
   never : Option Skip := none
   target : Option (String × Bool) := none
-
-private def everyPort : List Interval := [⟨0, maxPort⟩]
 
 private def address (family : Family) (s : String) : Except String Interval :=
   match (Prefix.parse s).filter (·.family = family) with
@@ -433,45 +360,11 @@ private def Draft.finish (d : Draft) : Draft :=
 
 /-! ## Chains -/
 
-/-- Targets that let the packet go on to the next rule. -/
-private def passingTargets : List String := [
-  "LOG", "NFLOG", "ULOG", "AUDIT", "MARK", "CONNMARK", "SECMARK", "CONNSECMARK", "TCPMSS",
-  "TCPOPTSTRIP", "TOS", "DSCP", "TTL", "HL", "ECN", "CHECKSUM", "CLASSIFY", "SET", "TRACE", "CT",
-  "NOTRACK", "LED", "RATEEST", "TEE", "HMARK", "IDLETIMER"]
-
-/-- Targets that leave the decision to something else, such as a program. -/
-private def openTargets : List String := ["NFQUEUE", "QUEUE", "SYNPROXY", "TARPIT"]
-
-private structure Build where
-  /-- Rules visited so far. Also numbers the conditions outside the model. -/
-  visited : Nat := 0
-  lines : Std.HashMap String Nat := {}
-  skipped : Std.HashMap Nat Skip := {}
-  /-- Lines with a rule that decides. -/
-  deciding : List Nat := []
-
 /-- An identifier made from the name of a chain and the position that iptables shows. -/
 private def ruleId (chain : String) (position : Nat) : String :=
   let safe := (chain.take 40).toString.map fun c =>
     if c.isAlphanum || c == '-' || c == '_' || c == '.' then c else '_'
   s!"{safe}-{position}"
-
-private def shorten (length : Nat) (s : String) : String :=
-  if s.length ≤ length then s else (s.take (length - 1)).toString ++ "…"
-
-private def printable (s : String) : String :=
-  s.map fun c => if c.toNat < 0x20 || c.toNat == 0x7f then ' ' else c
-
-/-- The text of a rule and the calls that lead to it. -/
-private def describe (text : String) (calls : List String) : String :=
-  let via := if calls.isEmpty then "" else s!" (via {", ".intercalate calls.reverse})"
-  let room := Limits.descriptionLength - via.length
-  shorten Limits.descriptionLength (shorten room (printable text) ++ via)
-
-/-- Shortens the text of a condition. The hash keeps different long texts apart. -/
-private def shortenCondition (s : String) : String :=
-  if s.length ≤ Limits.descriptionLength then s
-  else s!"{s.take (Limits.descriptionLength - 24)}… #{s.hash}"
 
 private def build (rs : Ruleset) (family : Family) (input output : String) :
     Nat → (path calls : List String) → (chain : String) → StateT Build (Except Issue) Chain
@@ -541,27 +434,6 @@ private def build (rs : Ruleset) (family : Family) (input output : String) :
 
 /-! ## Policies -/
 
-/-- The addresses of the public Internet. Special-purpose networks are left out. -/
-def publicAddresses : Family → List Interval
-  | .ipv4 =>
-    let block (a b c d len : Nat) : Interval :=
-      let lo := a * 2 ^ 24 + b * 2 ^ 16 + c * 2 ^ 8 + d
-      ⟨lo, lo + 2 ^ (32 - len) - 1⟩
-    minusUnion [Family.ipv4.addresses] [block 0 0 0 0 8, block 10 0 0 0 8, block 100 64 0 0 10,
-      block 127 0 0 0 8, block 169 254 0 0 16, block 172 16 0 0 12, block 192 168 0 0 16,
-      block 224 0 0 0 3]
-  -- 2000::/3, the only part that is assigned for it.
-  | .ipv6 => [⟨firstIPv6 + 2 ^ 125, firstIPv6 + 2 ^ 126 - 1⟩]
-
-/-- Asks which well-known services the Internet can reach. -/
-private def serviceQueries (family : Family) : List Query :=
-  Analyze.sensitiveServices.map fun (port, service) => {
-    id := (service.map fun c => if c == ' ' then '-' else c).toLower
-    description := s!"{service} (TCP port {port}) from public addresses"
-    matcher := { Matcher.everything family.only with
-      protocols := [.single Protocol.tcp], source := publicAddresses family
-      destinationPorts := [.single port] } }
-
 /-- Interfaces named by the rules, in order of appearance. -/
 private def interfacesOf (rs : Ruleset) (order : List String) : List String := Id.run do
   let mut out := #[]
@@ -573,62 +445,15 @@ private def interfacesOf (rs : Ruleset) (order : List String) : List String := I
             out := out.push name
   return out.toList
 
-/-- Whether an interface probably leads to the outside. -/
-private def looksExternal (name : String) : Bool :=
-  ["eth", "en", "wl", "ww", "ppp", "bond", "venet"].any (name.startsWith ·)
-
-private def lineList (lines : List Nat) : String :=
-  let shown := ", ".intercalate ((lines.take 3).map toString)
-  let more := if lines.length > 3 then s!" and {lines.length - 3} more" else ""
-  s!"{if lines.length = 1 then "line" else "lines"} {shown}{more}"
-
 /-- The name of the command that manages the rules. -/
 private def command : Family → String
   | .ipv4 => "iptables"
   | .ipv6 => "ip6tables"
 
-private def describePolicy (family : Family) (chain input output : String) (ignored : List String)
-    (skipped : List (Nat × Skip)) (conditional : Bool) : String :=
-  let named (s : String) := if s.isEmpty then "an interface no rule names" else s
-  let scope := match chain with
-    | "INPUT" => s!"New {family.name} connections to this host that arrive on {named input}."
-    | "OUTPUT" => s!"New {family.name} connections from this host that leave on {named output}."
-    | _ => s!"New {family.name} connections through this host, from {named input} to {named output}."
-  let part (why : Skip) (what : String) : List String :=
-    match (skipped.filter (·.2 = why)).map (·.1) with
-    | [] => []
-    | lines => [s!"{what} ({lineList lines})"]
-  let left := part .state "for packets that open no connection" ++
-    part .interface "for other interfaces" ++ part .effect "without a decision" ++
-    part .unreachable "that no packet reaches"
-  shorten Limits.descriptionLength <| scope ++ s!" From the {command family} chain {chain}." ++
-    (if left.isEmpty then "" else s!" Left out: rules {", ".intercalate left}.") ++
-    (if conditional then " Conditional rules have conditions that cannot be analyzed." else "") ++
-    (if ignored.isEmpty then "" else s!" Not read: {", ".intercalate ignored}.") ++
-    (if chain == "OUTPUT" then "" else " Queries: what public addresses can reach.")
-
-/-- Makes identifiers unique. A rule appears once per call of its chain, or in several parts. -/
-private def uniqueIds (rules : List Rule) : List Rule := Id.run do
-  let mut seen : Std.HashMap String Nat := {}
-  let mut out := #[]
-  for r in rules do
-    let n := seen.getD r.id 0 + 1
-    seen := seen.insert r.id n
-    out := out.push (if n = 1 then r else { r with id := s!"{r.id}.{n}" })
-  return out.toList
-
-private def interface (name : String) : Except Issue String :=
-  if name.length ≤ maxInterface && name.all fun c => c.toNat > 0x20 && c.toNat != 0x7f then
-    return name
-  else throw { kind := .schema, code := "invalid_interface"
-               message := s!"Interface names have at most {maxInterface} characters." }
-
-/-- Imports one chain. The result always decodes: `Decode` has the last word on size. -/
+/-- Imports one chain. -/
 def read (text : String) (selection : Selection := {}) : Except (Array Issue) Imported :=
   Except.mapError (#[·]) do
-    if text.utf8ByteSize > Limits.bytes then
-      throw { kind := .syntax, code := "document_too_large"
-              message := s!"Documents have at most {Limits.bytes} bytes." }
+    checkSize text
     let parts := parts (text.splitOn "\n")
     let marked := [Family.ipv4, .ipv6].filter fun f => parts.any (·.2 = some f)
     let families := if marked.isEmpty then [.ipv4, .ipv6] else marked
@@ -650,26 +475,13 @@ def read (text : String) (selection : Selection := {}) : Except (Array Issue) Im
       if chain == "OUTPUT" then external
       else (interfaces.find? fun i => i != input && i != "lo").getD ""
     let (tree, state) ← (build rs family input output maxDepth [chain] [] chain).run {}
-    let flat := (tree.toRules family.only).map fun r => { r with condition := shortenCondition r.condition }
-    if flat.length > Limits.rules then
-      throw { kind := .semantic, code := "too_complex"
-              message := s!"The chain expands to {flat.length} rules; at most {Limits.rules} are \
-                allowed." }
-    let lines := flat.map fun r => state.lines.getD r.id 0
-    let present : Std.HashSet Nat := .ofList lines
-    let lost := (state.deciding.filter (!present.contains ·)).map (·, Skip.unreachable)
-    let skipped := (state.skipped.insertMany lost).toList.mergeSort (·.1 ≤ ·.1)
-    let policy : Policy := {
-      name := s!"{command family} {chain}"
-      families := family.only
-      description := describePolicy family chain input output rs.ignored skipped (flat.any (·.conditional))
-      defaultAction, rules := uniqueIds flat, invariants := [], isPartial := true
-      zones := if chain == "OUTPUT" then [] else
-        [{ name := "public", trust := .untrusted, addresses := publicAddresses family }]
-      queries := if chain == "OUTPUT" then [] else serviceQueries family }
-    if let .error issues := decodePolicy (Export.policy policy) then
-      throw { kind := .semantic, code := "too_complex"
-              message := (issues[0]?.map (·.message)).getD "The chain is too complex." }
-    return { families, family, chains, interfaces, chain, input, output, policy, lines, skipped }
+    let direction : Direction := match chain with
+      | "INPUT" => .arriving
+      | "OUTPUT" => .leaving
+      | _ => .through
+    assemble {
+      format := .iptables, families, family, chains, chain, input, output, interfaces, direction
+      name := s!"{command family} {chain}", origin := s!"the {command family} chain {chain}"
+      ignored := rs.ignored } tree defaultAction state
 
 end ConfigGuard.Iptables

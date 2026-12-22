@@ -2,7 +2,7 @@
 
 ConfigGuard reads the output of `iptables-save` (also with `-c`) and of `iptables -S`, and the same of
 `ip6tables`, and turns one built-in chain into a policy in its own format. Paste the text into the editor of the website, send
-it to [`POST /api/v1/imports/iptables`](api.md#importing-iptables-rules), or use the command line:
+it to [`POST /api/v1/imports/iptables`](api.md#importing-firewall-rules), or use the command line:
 
 ```sh
 sudo iptables-save > rules.txt
@@ -110,7 +110,7 @@ addresses `2000::/3`.
 - Packets that connection tracking does not follow, above all IPv6 neighbor discovery. A firewall that
   drops by default must accept ICMPv6 types 133 to 136, or IPv6 stops working. The analysis does not
   check this.
-- Native nftables rules, and rules in the legacy tables when the text comes from the nft variant of
+- Native nftables rules, which have [their own import](nftables.md), and rules in the legacy tables when the text comes from the nft variant of
   iptables or the other way around.
 
 ## Rejected input

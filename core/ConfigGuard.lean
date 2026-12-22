@@ -12,5 +12,7 @@ import ConfigGuard.Policy
 import ConfigGuard.Decode
 import ConfigGuard.Analyze
 import ConfigGuard.Export
+import ConfigGuard.Import
 import ConfigGuard.Iptables
+import ConfigGuard.Nftables
 import ConfigGuard.Render

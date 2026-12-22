@@ -7,6 +7,7 @@ status=0
 pids=
 for suites in "addresses prefixes json rejected accepted evaluation golden" limits limits-ipv6 \
     "import-samples import-rejected import-rules import-random-1 import-random-2" \
+    "nftables-samples nftables-rejected nftables-rules nftables-chains nftables-kernel" nftables-limits \
     "compare-samples compare-random-1 compare-random-2 compare-imports-1 compare-imports-2" compare-limits \
     conditional properties-1 properties-2 properties-3 properties-4; do
     # shellcheck disable=SC2086 # Several suites in one process.

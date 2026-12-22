@@ -6,7 +6,7 @@ Command line interface.
 `analyze` exits with 0 when no invariant is violated and the analysis is complete, with 1 otherwise,
 and with 2 when the document is rejected or cannot be read. `compare` exits with 0 when the versions
 decide every packet alike, with 1 when they differ or the comparison is incomplete, and with 2 when a
-document is rejected. `import-iptables` prints a policy.
+document is rejected. `import-iptables` and `import-nftables` print a policy.
 -/
 
 open ConfigGuard
@@ -16,6 +16,8 @@ private def usage : IO UInt32 := do
     configguard compare BEFORE AFTER\n       \
     configguard import-iptables FILE [--family ipv4|ipv6] [--chain NAME] [--in INTERFACE] \
     [--out INTERFACE]\n       \
+    configguard import-nftables FILE [--family ipv4|ipv6] [--chain input|forward|output] \
+    [--in INTERFACE] [--out INTERFACE]\n       \
     configguard version"
   return 2
 
@@ -61,18 +63,7 @@ private def compareFiles (beforePath afterPath : String) : IO UInt32 :=
     | .error issues, .ok _ | .ok _, .error issues => rejected issues
     | .error issues, .error more => rejected (issues ++ more)
 
-private def importFile (path : String) (selection : Iptables.Selection) : IO UInt32 :=
-  withFile path fun input => do
-    let some text := String.fromUTF8? input
-      | IO.eprintln "the file is not UTF-8 text"
-        return 2
-    match Iptables.read text selection with
-    | .error issues => rejected issues
-    | .ok i =>
-      IO.println (Export.policy i.policy).render
-      return 0
-
-private def selection (s : Iptables.Selection) : List String → Option Iptables.Selection
+private def selection (s : Import.Selection) : List String → Option Import.Selection
   | [] => some s
   | "--family" :: "ipv4" :: rest => selection { s with family := some .ipv4 } rest
   | "--family" :: "ipv6" :: rest => selection { s with family := some .ipv6 } rest
@@ -81,13 +72,24 @@ private def selection (s : Iptables.Selection) : List String → Option Iptables
   | "--out" :: name :: rest => selection { s with output := name } rest
   | _ => none
 
+private def importFile (read : Import.Reader) (path : String) (options : List String) :
+    IO UInt32 := do
+  let some selection := selection {} options | usage
+  withFile path fun input => do
+    let some text := String.fromUTF8? input
+      | IO.eprintln "the file is not UTF-8 text"
+        return 2
+    match read text selection with
+    | .error issues => rejected issues
+    | .ok i =>
+      IO.println (Export.policy i.policy).render
+      return 0
+
 def main : List String → IO UInt32
   | ["analyze", path] => analyzeFile path
   | ["compare", before, after] => compareFiles before after
-  | "import-iptables" :: path :: options =>
-    match selection {} options with
-    | some s => importFile path s
-    | none => usage
+  | "import-iptables" :: path :: options => importFile @Iptables.read path options
+  | "import-nftables" :: path :: options => importFile @Nftables.read path options
   | ["version"] => do
     IO.println s!"configguard {engineVersion} (Lean {Lean.versionString})"
     return 0

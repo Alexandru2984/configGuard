@@ -140,6 +140,38 @@ describe("iptables import", () => {
   });
 });
 
+describe("nftables import", () => {
+  const send = (request: object) => post("/imports/nftables", JSON.stringify(request));
+
+  it("imports what the engine imports, and the result can be analyzed", async () => {
+    const response = await send({ text: read("fixtures/nftables/docker.nft") });
+    expect(response.status).toBe(200);
+    const imported = await response.json();
+    matches("ImportedPolicy", imported);
+    expect(imported).toEqual(JSON.parse(read("fixtures/nftables/expected/docker.json")));
+    const analysis = await (await post("/analyses", JSON.stringify(imported.policy))).json();
+    matches("Analysis", analysis);
+  });
+
+  it("reads the rules of the chosen address family", async () => {
+    const text = read("fixtures/nftables/server.nft");
+    const imported = await (await send({ text, family: "ipv6", chain: "input" })).json();
+    matches("ImportedPolicy", imported);
+    expect(imported).toEqual(JSON.parse(read("fixtures/nftables/expected/server-ipv6.json")));
+    expect(imported.skipped).toContainEqual({ line: 18, reason: "family" });
+  });
+
+  it("explains why rules cannot be imported", async () => {
+    const text =
+      "table ip t {\nchain c {\ntype filter hook input priority 0\nip saddr $wan drop\n}\n}\n";
+    const rules = await expectError(await send({ text }), 422, "invalid_rules");
+    expect(rules).toMatchObject({ issues: [{ code: "invalid_rule", line: 4 }] });
+    await expectError(await send({ text: "*filter\n" }), 422, "invalid_rules");
+    await expectError(await send({}), 422, "invalid_request");
+    await expectError(await send({ text: "#".repeat(262_145) }), 413, "document_too_large");
+  });
+});
+
 describe("comparison", () => {
   const before = read("fixtures/policies/three-tier.json");
   const versions = (after: string) => `{"before": ${before}, "after": ${after}}`;

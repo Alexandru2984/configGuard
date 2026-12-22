@@ -1,0 +1,43 @@
+# Warning: table ip nat is managed by iptables-nft, do not touch!
+table ip nat {
+	chain DOCKER {
+		iifname != "docker0" tcp dport 8080 counter packets 3 bytes 180 dnat to 172.17.0.2:80
+	}
+
+	chain PREROUTING {
+		type nat hook prerouting priority dstnat; policy accept;
+		fib daddr type local counter packets 90 bytes 5400 jump DOCKER
+	}
+
+	chain POSTROUTING {
+		type nat hook postrouting priority srcnat; policy accept;
+		ip saddr 172.17.0.0/16 oifname != "docker0" counter packets 12 bytes 720 masquerade
+	}
+}
+# Warning: table ip filter is managed by iptables-nft, do not touch!
+table ip filter {
+	chain DOCKER {
+		ip daddr 172.17.0.2 iifname != "docker0" oifname "docker0" tcp dport 80 counter packets 3 bytes 180 accept
+		iifname != "docker0" oifname "docker0" counter packets 0 bytes 0 drop
+	}
+
+	chain DOCKER-USER {
+		counter packets 200 bytes 12000 return
+	}
+
+	chain FORWARD {
+		type filter hook forward priority filter; policy drop;
+		counter packets 200 bytes 12000 jump DOCKER-USER
+		oifname "docker0" ct state related,established counter packets 150 bytes 9000 accept
+		oifname "docker0" counter packets 3 bytes 180 jump DOCKER
+		iifname "docker0" counter packets 47 bytes 2820 accept
+	}
+}
+table inet firewall {
+	chain forward {
+		type filter hook forward priority filter + 10; policy drop;
+		ct state established,related accept
+		iifname "docker0" oifname "eth0" accept
+		ip saddr 198.51.100.0/24 oifname "docker0" accept
+	}
+}

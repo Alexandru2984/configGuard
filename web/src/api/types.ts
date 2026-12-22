@@ -84,8 +84,11 @@ export interface Analysis {
   report: Report;
 }
 
-/** One chain of an iptables rule set as a policy document. */
+export type RuleFormat = "iptables" | "nftables";
+
+/** The rules for one chain of iptables, or one hook of nftables, as a policy document. */
 export interface ImportedPolicy {
+  format: RuleFormat;
   family: Family;
   /** The families to choose from. */
   families: Family[];
@@ -98,7 +101,7 @@ export interface ImportedPolicy {
   policy: { rules: { id: string }[] };
   /** The line of each rule of the policy. */
   lines: number[];
-  skipped: { line: number; reason: "state" | "interface" | "effect" | "unreachable" }[];
+  skipped: { line: number; reason: "state" | "interface" | "family" | "effect" | "unreachable" }[];
 }
 
 export interface Issue {

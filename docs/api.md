@@ -11,6 +11,7 @@ Base path: `/api/v1`
 | `GET /version` | Engine version, limits, storage settings |
 | `POST /policies/validate` | Check a document without analyzing it |
 | `POST /imports/iptables` | Turn [iptables rules](iptables.md) into a policy |
+| `POST /imports/nftables` | Turn [nftables rules](nftables.md) into a policy |
 | `POST /analyses` | Analyze a policy |
 | `POST /analyses?store=true` | Analyze and save the report |
 | `POST /comparisons` | Find what two versions of a policy decide differently |
@@ -25,7 +26,7 @@ curl -H 'Content-Type: application/json' --data-binary @fixtures/policies/miscon
     http://127.0.0.1:18890/api/v1/analyses
 ```
 
-## Importing iptables rules
+## Importing firewall rules
 
 The request is a JSON object with the rules in `text` and, optionally, `family`, `chain`, `inInterface` and
 `outInterface`. The answer contains the policy document, the values that were used, and the lines that
@@ -36,6 +37,8 @@ sudo iptables-save | jq --raw-input --slurp '{text: ., chain: "INPUT", inInterfa
     curl -H 'Content-Type: application/json' --data-binary @- \
         http://127.0.0.1:18890/api/v1/imports/iptables | jq .policy > policy.json
 ```
+
+For the output of `nft list ruleset`, `chain` is the hook: `input`, `forward` or `output`.
 
 ## Comparing versions
 

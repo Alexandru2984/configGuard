@@ -58,7 +58,32 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/IptablesRules" }
+            schema: { $ref: "#/components/schemas/FirewallRules" }
+      responses:
+        "200":
+          description: The policy, with the choices that were made and the ones that are possible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportedPolicy" }
+        "400": { $ref: "#/components/responses/Error" }
+        "408": { description: The document did not arrive in time. The response has no content. }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /imports/nftables:
+    post:
+      operationId: importNftables
+      summary: Turn nftables rules into a policy
+      description: >
+        Reads the output of `nft list ruleset` and returns the chains at one hook as a policy document,
+        which can be sent to `/analyses`. See docs/nftables.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FirewallRules" }
       responses:
         "200":
           description: The policy, with the choices that were made and the ones that are possible.
@@ -305,7 +330,7 @@ components:
         invariants:
           { type: array, maxItems: 64, items: { $ref: "#/components/schemas/Invariant" } }
         queries: { type: array, maxItems: 32, items: { $ref: "#/components/schemas/Query" } }
-    IptablesRules:
+    FirewallRules:
       type: object
       additionalProperties: false
       required: [text]
@@ -316,7 +341,9 @@ components:
           $ref: "#/components/schemas/Family"
         chain:
           type: string
-          description: A built-in chain. By default the first one that has rules.
+          description: >
+            A built-in chain of iptables, or `input`, `forward` or `output` for nftables. By default the
+            first one that has rules.
         inInterface:
           type: string
           maxLength: 15
@@ -328,8 +355,9 @@ components:
       type: object
       additionalProperties: false
       required:
-        [family, families, chain, chains, inInterface, outInterface, interfaces, policy, lines, skipped]
+        [format, family, families, chain, chains, inInterface, outInterface, interfaces, policy, lines, skipped]
       properties:
+        format: { type: string, enum: [iptables, nftables] }
         family: { $ref: "#/components/schemas/Family" }
         families:
           description: The families to choose from. Both, if the text has both or nothing tells.
@@ -358,10 +386,10 @@ components:
               line: { type: integer }
               reason:
                 type: string
-                enum: [state, interface, effect, unreachable]
+                enum: [state, interface, family, effect, unreachable]
                 description: >
                   `state`: it is about packets that open no connection; `interface`: it is about other
-                  interfaces; `effect`: it does not decide; `unreachable`: no packet gets to it.
+                  interfaces; `family`: it is about the other address family; `effect`: it does not decide; `unreachable`: no packet gets to it.
     Health:
       type: object
       additionalProperties: false

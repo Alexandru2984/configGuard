@@ -33,7 +33,9 @@ while typing and shows what the API returns.
 | `Compare` | Packets that two versions decide differently |
 | `Json`, `Policy`, `Decode`, `Export` | Strict JSON and the document format, in both directions |
 | `Chain` | Chains with calls and unknown conditions, and their translation to a rule list, with proofs |
+| `Import` | What the importers share: choices, names, and the policy made from a chain |
 | `Iptables` | Reading `iptables-save` and `ip6tables-save` output into chains |
+| `Nftables` | Reading `nft list ruleset` output: words and tables (`Text`), rules (`Rule`), chains |
 | `Analyze`, `Render` | Findings and JSON output |
 
 ## Request path

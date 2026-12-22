@@ -26,6 +26,8 @@ range.
 | A rule reported as used decides at least one packet | `covered_no` | `Prune.lean` |
 | Whatever a chain with calls, returns and unknown conditions does with a packet, the rule list made from it can do as well | `Chain.toRules_sound` | `Chain.lean` |
 | Without conditional rules, the list and the chain agree on every packet | `Chain.toRules_exact` | `Chain.lean` |
+| The chain made from several ones allows a packet exactly if all of them do | `Chain.all_allows` | `Chain.lean` |
+| Leaving out covered rules of an import changes no decision, whichever conditional rules apply | `dropCovered_equivalent` | `Prune.lean` |
 | A listed change between two versions is real: under some conditions, the two rules decide its packet with different actions | `comparePolicies_sound` | `Compare.lean` |
 | A complete comparison lists every pair of rules that decide some packet differently under some conditions | `comparePolicies_complete` | `Compare.lean` |
 | If a complete comparison lists nothing, the versions decide every packet of their families alike | `comparePolicies_same` | `Compare.lean` |
@@ -66,12 +68,16 @@ library, not Mathlib.
   rule sets are written as text, imported and compared packet by packet with an interpreter that
   follows the calls and shares no code with the importer. The documents that the importer writes
   (`Export.lean`) are decoded again and compared.
+- **Reading nftables rules** (`Nftables.lean`): the same for the output of `nft`.
+  [nftables.md](nftables.md) documents it. The judge is a real kernel: a fixture contains random rule sets and
+  which packets Linux dropped under them, and the imported policies must agree. This covers new
+  connections at the hook `output`; other hooks and interfaces are tested with results written by hand.
 - **Turning results into findings** (`Analyze.lean`): which code, class, severity and text belong to
   a result, and which rules are listed.
 - **JSON output, the web service, storage and the user interface.**
 - **Performance.** The work limit bounds the number of steps, not the time.
 
-- **Comparing imported iptables rules.** The comparison of the two rule lists is proved. That the
+- **Comparing imported rules.** The comparison of the two rule lists is proved. That the
   conditions of both are identified correctly is tested: random pairs of rule sets are compared packet
   by packet with the same interpreter.
 

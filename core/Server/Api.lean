@@ -152,7 +152,7 @@ private def createComparison (app : App) (body : ByteArray) : Handler Response :
   app.metrics.countAnalysis ((← IO.monoMsNow) - start) complete
   return { status := 200, body := some report }
 
-private def importIptables (app : App) (body : ByteArray) : Handler Response := do
+private def importRules (app : App) (read : Import.Reader) (body : ByteArray) : Handler Response := do
   let fields ← accept "invalid_request" "The request has the wrong fields." <|
     readStrings ["text", "family", "chain", "inInterface", "outInterface"] ["text"] body
   let family ← match fields.lookup "family" with
@@ -163,7 +163,7 @@ private def importIptables (app : App) (body : ByteArray) : Handler Response := 
           kind := .schema, code := "invalid_value", path := "/family"
           message := "Expected one of: ipv4, ipv6." }]
   let result ← admitted app fun () =>
-    (Iptables.read ((fields.lookup "text").getD "") {
+    (read ((fields.lookup "text").getD "") {
       family, chain := fields.lookup "chain", input := fields.lookup "inInterface"
       output := fields.lookup "outInterface" }).map fun i => (Render.imported i).render
   -- Every problem of the text is about its meaning, since the request itself was fine.
@@ -218,7 +218,10 @@ private def route (app : App) (path query : String) : Option Route :=
       methods := [("POST", .document fun body => pure (validate body))] }
   | ["api", "v1", "imports", "iptables"] => some {
       name := "/api/v1/imports/iptables"
-      methods := [("POST", .document (importIptables app))] }
+      methods := [("POST", .document (importRules app @Iptables.read))] }
+  | ["api", "v1", "imports", "nftables"] => some {
+      name := "/api/v1/imports/nftables"
+      methods := [("POST", .document (importRules app @Nftables.read))] }
   | ["api", "v1", "comparisons"] => some {
       name := "/api/v1/comparisons"
       methods := [("POST", .document (createComparison app) Limits.comparisonBytes)] }

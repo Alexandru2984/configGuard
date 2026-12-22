@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "wouter";
 import { type ApiError, analyze, asApiError, importIptables } from "../api/client";
-import type { Analysis, ImportedPolicy, Issue, Report } from "../api/types";
+import type { Analysis, Family, ImportedPolicy, Issue, Report } from "../api/types";
 import Editor, { type EditorHandle } from "../components/Editor";
 import { Failure } from "../components/Failure";
 import { ImportChoice, type Selection } from "../components/ImportChoice";
@@ -11,6 +11,7 @@ import { ReportView } from "../components/ReportView";
 import { DEFAULT_MAX_BYTES, unusable } from "../lib/document";
 import { downloadJson } from "../lib/download";
 import { isIptables, lineNotes } from "../lib/iptables";
+import { familyLabel } from "../lib/labels";
 import { samples, sampleText } from "../lib/samples";
 import { useVersion } from "../lib/useVersion";
 
@@ -197,11 +198,12 @@ export default function Analyze() {
           )}
         </div>
         {imported && <ImportChoice imported={imported} onChange={run} />}
+        {imported?.families.length === 1 && <OtherFamily family={imported.family} />}
         <div aria-live="polite">
           {state.kind === "idle" && (
             <Message>
-              Paste the output of <code>iptables-save</code>, or write a policy, then analyze it.
-              The{" "}
+              Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, or
+              write a policy, then analyze it. The{" "}
               <Link href="/docs" className="link">
                 documentation
               </Link>{" "}
@@ -230,6 +232,18 @@ export default function Analyze() {
         )}
       </section>
     </div>
+  );
+}
+
+/** Linux filters the families separately, which is easy to forget. */
+function OtherFamily({ family }: { family: Family }) {
+  const [other, command]: [Family, string] =
+    family === "ipv4" ? ["ipv6", "ip6tables-save"] : ["ipv4", "iptables-save"];
+  return (
+    <p className="-mt-2 mb-6 max-w-prose text-sm leading-relaxed text-soft">
+      {familyLabel[other]} has rules of its own, which are not in this text. To check them too, add
+      the output of <code>{command}</code>.
+    </p>
   );
 }
 

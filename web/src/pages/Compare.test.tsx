@@ -137,7 +137,7 @@ describe("Compare", () => {
     type("Current version", "{}");
     type("New version", "{}");
     await start();
-    expect(await screen.findByText("Both versions decide every packet alike")).toBeVisible();
+    expect(await screen.findByText("Both versions decide every IPv4 packet alike")).toBeVisible();
     expect(screen.queryByLabelText("New connections in chain")).not.toBeInTheDocument();
     type("New version", "{ }");
     expect(screen.getByText(/has changed since this comparison/)).toBeVisible();
@@ -154,6 +154,11 @@ describe("ComparisonView", () => {
     view({ complete: false, changes: [] });
     expect(screen.queryByText(/alike/)).not.toBeInTheDocument();
     expect(screen.getByText("The versions may still differ.", { exact: false })).toBeVisible();
+  });
+
+  it("does not name a family when both are compared", () => {
+    view({ changes: [], families: ["ipv4", "ipv6"] });
+    expect(screen.getByText(/^Both versions decide every packet alike/)).toBeVisible();
   });
 
   it("marks changes that depend on conditional rules", () => {

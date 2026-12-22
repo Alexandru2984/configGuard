@@ -4,6 +4,7 @@ import {
   classes,
   classLabel,
   describePacket,
+  familyLabel,
   plural,
   severities,
   severityLabel,
@@ -30,6 +31,7 @@ export function ReportView({ report, onRule }: FindingProps) {
             {report.policyDescription}
           </p>
         )}
+        <Scope report={report} />
         {report.invariants.length === 0 && (
           <p className="mt-3 max-w-prose text-sm text-soft">
             The policy declares no invariants, so nothing was compared with what you intend.
@@ -40,6 +42,18 @@ export function ReportView({ report, onRule }: FindingProps) {
       <Requirements report={report} />
       <Findings report={report} onRule={onRule} />
     </div>
+  );
+}
+
+/** Says what a policy about one family leaves out. Imported rules say it in their description. */
+function Scope({ report }: { report: Report }) {
+  // Reports that were saved by an earlier version do not name the family.
+  const [family, other] = report.families ?? ["ipv4"];
+  if (report.partial || !family || other) return null;
+  return (
+    <p className="mt-3 max-w-prose text-sm text-soft">
+      The policy and this report are about {familyLabel[family]} only.
+    </p>
   );
 }
 

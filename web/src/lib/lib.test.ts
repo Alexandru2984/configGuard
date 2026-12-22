@@ -170,4 +170,7 @@ it("describes packets with and without ports", () => {
   expect(
     describePacket({ ...packet, protocol: "icmp", sourcePort: null, destinationPort: null }),
   ).toBe("icmp from 1.1.1.1 to 2.2.2.2");
+  expect(
+    describePacket({ ...packet, source: "2001:db8::1", destination: "::1", sourcePort: null }),
+  ).toBe("tcp from 2001:db8::1 to [::1]:80");
 });

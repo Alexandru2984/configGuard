@@ -24,6 +24,18 @@ describe("ReportView", () => {
     expect(screen.getByText("2 possible risks")).toBeVisible();
   });
 
+  it("names the family that the policy is about", () => {
+    const scope = /are about IPv4 only/;
+    const { rerender } = render(<ReportView report={good} />);
+    expect(screen.getByText(scope)).toBeVisible();
+    rerender(<ReportView report={{ ...good, families: ["ipv4", "ipv6"] }} />);
+    expect(screen.queryByText(scope)).not.toBeInTheDocument();
+    // Reports that were saved by version 0.3.0 have no families, and are about IPv4.
+    const { families: _, ...old } = good;
+    rerender(<ReportView report={old as Report} />);
+    expect(screen.getByText(scope)).toBeVisible();
+  });
+
   it("attaches findings to the rules that cause them", () => {
     render(<ReportView report={bad} />);
     const list = screen.getByRole("list", { name: "Rules in evaluation order" });

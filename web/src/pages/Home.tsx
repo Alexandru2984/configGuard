@@ -39,12 +39,13 @@ export function Home() {
             Find the firewall rules that never run
           </h1>
           <p className="mt-5 max-w-lg text-lg leading-relaxed">
-            ConfigGuard reads your rules in order and checks every possible IPv4 packet against
-            them. It shows which rules have no effect, which of your requirements do not hold, and
-            the packet that gets through.
+            ConfigGuard reads your rules in order and checks every possible packet against them. It
+            shows which rules have no effect, which of your requirements do not hold, and the packet
+            that gets through.
           </p>
           <p className="mt-4 max-w-lg leading-relaxed text-soft">
-            Paste the output of <code>iptables-save</code>, or describe a policy yourself.
+            Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, or
+            describe a policy yourself.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link
@@ -119,7 +120,7 @@ export function Home() {
             <ul className="mt-2 space-y-2 leading-relaxed">
               <li>Reading your rules, the web service and this page. They are tested.</li>
               <li>That your firewall behaves like the rules you enter.</li>
-              <li>Anything about IPv6, connection state, NAT or application traffic.</li>
+              <li>Anything about connection state, NAT or application traffic.</li>
             </ul>
           </div>
         </div>

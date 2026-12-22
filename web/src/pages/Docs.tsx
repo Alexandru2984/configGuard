@@ -59,8 +59,14 @@ export function Docs() {
         counts as open and a conditional <code>DROP</code> does not count.
       </p>
       <p>
+        IPv4 and IPv6 have separate rules in Linux. Paste the output of <code>iptables-save</code>{" "}
+        and <code>ip6tables-save</code> one after the other, and choose which of them the result is
+        about. Neighbor discovery is not checked: a firewall that drops by default must accept
+        ICMPv6 types 133 to 136, or IPv6 stops working.
+      </p>
+      <p>
         Only the filter table is read. Addresses are those after destination NAT, so for Docker they
-        are the addresses of containers. IPv6 rules and nftables rules are rejected.
+        are the addresses of containers. Native nftables rules are rejected.
       </p>
       <h2>Comparing two versions</h2>
       <p>
@@ -83,17 +89,26 @@ export function Docs() {
         head={["Field", "Meaning"]}
         rows={[
           [
+            <code key="k">families</code>,
+            <>
+              What the policy is about: <code>"ipv4"</code>, <code>"ipv6"</code> or a list of both.
+              IPv4 if omitted. The result says nothing about the other family.
+            </>,
+          ],
+          [
             <code key="k">protocol</code>,
             <>
-              <code>any</code>, <code>tcp</code>, <code>udp</code>, <code>icmp</code>, a protocol
-              number, or a list.
+              <code>any</code>, <code>tcp</code>, <code>udp</code>, <code>icmp</code>,{" "}
+              <code>icmpv6</code>, a protocol number, or a list.
             </>,
           ],
           [
             <code key="k">source, destination</code>,
             <>
-              <code>any</code>, an address, a prefix such as <code>10.0.0.0/8</code>, a range such
-              as <code>10.0.0.1-10.0.0.9</code>, or <code>zone:NAME</code>. One value or a list.
+              <code>any</code>, an address, a prefix such as <code>10.0.0.0/8</code> or{" "}
+              <code>2001:db8::/32</code>, a range such as <code>10.0.0.1-10.0.0.9</code>, or{" "}
+              <code>zone:NAME</code>. One value or a list. <code>any</code> covers all families of
+              the policy, <code>0.0.0.0/0</code> only IPv4 and <code>::/0</code> only IPv6.
             </>,
           ],
           [
@@ -133,8 +148,8 @@ export function Docs() {
         ]}
       />
       <p>
-        Unknown fields, repeated keys, prefixes with host bits set and IPv6 addresses are rejected
-        rather than guessed at.
+        Unknown fields, repeated keys, prefixes with host bits set and addresses of a family that
+        the policy does not name are rejected rather than guessed at.
       </p>
       <h2>Findings</h2>
       <Table
@@ -186,9 +201,8 @@ export function Docs() {
       )}
       <h2>What the result does not cover</h2>
       <ul>
-        <li>
-          IPv6, connection state, NAT, network interfaces, ICMP types and application protocols.
-        </li>
+        <li>Address families that the policy does not name.</li>
+        <li>Connection state, NAT, network interfaces, ICMP types and application protocols.</li>
         <li>Whether the firewall was configured the way the document says.</li>
         <li>Risks that no invariant describes and no check looks for.</li>
       </ul>

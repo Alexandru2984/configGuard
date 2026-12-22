@@ -66,7 +66,7 @@ test("analyzes iptables rules, line by line and per interface @phone", async ({ 
   const rules = await readFile("../fixtures/iptables/docker.rules", "utf8");
   await page.goto("/");
   await page.getByRole("link", { name: "Check your rules" }).click();
-  await expect(page.getByText("Paste the output of iptables-save, or a policy")).toBeVisible();
+  await expect(page.getByText(/ip6tables-save, or a policy document/)).toBeVisible();
   await replaceDocument(page, rules);
   await analyze(page);
   await expect(page.getByText(/from eth0 to docker0/)).toBeVisible();
@@ -93,6 +93,26 @@ test("analyzes iptables rules, line by line and per interface @phone", async ({ 
   await analyze(page);
   await expect(page.getByText("2 of 3 rules are never used for this traffic")).toBeVisible();
   await expect(page.getByLabel("New connections in chain")).toHaveCount(0);
+});
+
+test("analyzes the rules of both address families @phone", async ({ page }) => {
+  await page.goto("/analyze?sample=iptables");
+  await analyze(page);
+  await expect(page.getByText(/New IPv4 connections to this host/)).toBeVisible();
+  await page.getByLabel("Rules for").selectOption("IPv6");
+  await expect(page.getByText(/New IPv6 connections to this host/)).toBeVisible();
+  await noViolations(page);
+  await noHorizontalScroll(page);
+
+  await page.getByLabel("Load an example").selectOption("dual-stack");
+  await analyze(page);
+  await expect(page.getByText(/invariants? (is|are) violated/)).toBeVisible();
+  await expect(
+    page.getByText(/Example packet: tcp from \[2001:db8:f::1\]:40000/).first(),
+  ).toBeAttached();
+  await expect(page.getByLabel("Rules for")).toBeHidden();
+  await noViolations(page);
+  await noHorizontalScroll(page);
 });
 
 test("leads to iptables rules that cannot be read", async ({ page }) => {
@@ -209,12 +229,12 @@ test("compares two versions and leads to the rules of each", async ({ page }) =>
   expect(await selected()).toBe("-A INPUT -j REJECT --reject-with icmp-port-unreachable");
 
   await page.getByLabel("New connections in chain").selectOption("FORWARD");
-  await expect(page.getByText("Both versions decide every packet alike")).toBeVisible();
+  await expect(page.getByText("Both versions decide every IPv4 packet alike")).toBeVisible();
 
   await page.getByLabel("Load an example").selectOption("reordered");
-  await expect(page.getByText("Both versions decide every packet alike")).toBeHidden();
+  await expect(page.getByText("Both versions decide every IPv4 packet alike")).toBeHidden();
   await page.getByRole("button", { name: "Compare versions" }).click();
-  await expect(page.getByText("Both versions decide every packet alike")).toBeVisible();
+  await expect(page.getByText("Both versions decide every IPv4 packet alike")).toBeVisible();
   await expect(page.getByLabel("New connections in chain")).toBeHidden();
 });
 

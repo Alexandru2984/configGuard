@@ -50,6 +50,7 @@ function questionOf({ before, after }: Sources) {
   if (!first) return null;
   return {
     ...first,
+    families: first.families.filter((f) => all.every((i) => i.families.includes(f))),
     chains: [...new Set(all.flatMap((i) => i.chains))],
     interfaces: [...new Set(all.flatMap((i) => i.interfaces))],
   };
@@ -97,8 +98,8 @@ export default function Compare() {
     const next = await load("after", selection);
     if (!next || signal.aborted) return;
     // Both versions have to answer the same question, so the choice made for one holds for the other.
-    const { chain, inInterface, outInterface } = next.imported ?? selection;
-    const current = await load("before", { chain, inInterface, outInterface });
+    const { family, chain, inInterface, outInterface } = next.imported ?? selection;
+    const current = await load("before", { family, chain, inInterface, outInterface });
     if (!current || signal.aborted) return;
     const sources = { before: current, after: next };
     setQuestion(questionOf(sources));

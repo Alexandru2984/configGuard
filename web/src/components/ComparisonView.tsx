@@ -1,5 +1,5 @@
 import type { Change, Comparison, Decision } from "../api/types";
-import { plural } from "../lib/labels";
+import { familyLabel, plural } from "../lib/labels";
 import { ActionTag } from "./ActionTag";
 import { PacketLine } from "./PacketLine";
 
@@ -12,7 +12,9 @@ interface Props {
 
 /** What the new version does differently, with newly allowed traffic first. */
 export function ComparisonView({ comparison, onRule }: Props) {
-  const { before, after, changes, complete } = comparison;
+  const { before, after, changes, complete, families } = comparison;
+  const [family, other] = families;
+  const packet = family && !other ? `${familyLabel[family]} packet` : "packet";
   const partial = before.partial || after.partial;
   const allowed = changes.filter((c) => c.after.action === "allow");
   const denied = changes.filter((c) => c.after.action === "deny");
@@ -27,7 +29,7 @@ export function ComparisonView({ comparison, onRule }: Props) {
           ) : (
             complete && (
               <p className="text-allow">
-                Both versions decide every packet alike{partial && " for this traffic"}
+                Both versions decide every {packet} alike{partial && " for this traffic"}
               </p>
             )
           )}

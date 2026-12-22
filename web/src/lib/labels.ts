@@ -1,4 +1,4 @@
-import type { FindingClass, Packet, Severity } from "../api/types";
+import type { Family, FindingClass, Packet, Severity } from "../api/types";
 
 export const severities: Severity[] = ["critical", "high", "medium", "low", "info"];
 
@@ -19,8 +19,12 @@ export const classLabel: Record<FindingClass, string> = {
   observation: "Observations",
 };
 
+export const familyLabel: Record<Family, string> = { ipv4: "IPv4", ipv6: "IPv6" };
+
+/** An IPv6 address needs brackets before a port, as in a URL. */
 export function endpoint(address: string, port: number | null): string {
-  return port === null ? address : `${address}:${port}`;
+  if (port === null) return address;
+  return address.includes(":") ? `[${address}]:${port}` : `${address}:${port}`;
 }
 
 export function describePacket(p: Packet): string {

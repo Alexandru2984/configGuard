@@ -181,6 +181,7 @@ describe("the analysis workspace", () => {
       await waitFor(() => expect(calls).toHaveBeenCalledTimes(4));
       expect(JSON.parse(String(calls.mock.calls[2]?.[1].body))).toEqual({
         text: rules,
+        family: "ipv4",
         chain: "INPUT",
         inInterface: "wg0",
         outInterface: "",
@@ -189,8 +190,32 @@ describe("the analysis workspace", () => {
       await waitFor(() => expect(calls).toHaveBeenCalledTimes(6));
       expect(JSON.parse(String(calls.mock.calls[4]?.[1].body))).toEqual({
         text: rules,
+        family: "ipv4",
         chain: "FORWARD",
       });
+    });
+
+    it("lets one choose the address family when the text has both", async () => {
+      const both = { ...imported, families: ["ipv4", "ipv6"] };
+      const calls = server((url) =>
+        Promise.resolve(json(200, url.includes("/imports/") ? both : analysis)),
+      );
+      render(<Analyze />);
+      fireEvent.change(editor(), { target: { value: rules } });
+      await start();
+      await userEvent.selectOptions(await screen.findByLabelText("Rules for"), "IPv6");
+      await waitFor(() => expect(calls).toHaveBeenCalledTimes(4));
+      expect(JSON.parse(String(calls.mock.calls[2]?.[1].body))).toEqual({
+        text: rules,
+        family: "ipv6",
+      });
+      expect(screen.queryByText(/has rules of its own/)).not.toBeInTheDocument();
+    });
+
+    it("says that the rules of the other family are missing", async () => {
+      await analyzeRules();
+      expect(screen.queryByLabelText("Rules for")).not.toBeInTheDocument();
+      expect(screen.getByText(/IPv6 has rules of its own/)).toHaveTextContent("ip6tables-save");
     });
 
     it("continues with the policy", async () => {

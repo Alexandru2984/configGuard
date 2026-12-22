@@ -208,7 +208,9 @@ export default function Editor({ ref, label, initialText, onChange }: Props) {
           keymap.of([...defaultKeymap, ...historyKeymap]),
           format.of(formatOf(initial.current)),
           detectFormat,
-          placeholder("Paste the output of iptables-save, or a policy document."),
+          placeholder(
+            "Paste the output of iptables-save and ip6tables-save, or a policy document.",
+          ),
           syntaxHighlighting(highlight),
           actionColors,
           ruleNotes,

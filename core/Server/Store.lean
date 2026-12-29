@@ -49,12 +49,20 @@ def isId (s : String) : Bool :=
 /-- Saves a report. Returns `none` when the limit on stored reports is reached. -/
 def save (settings : Settings) (engineVersion report : String) : IO (Option Saved) := do
   let id ← newId
-  let rows ← query
+  -- Each INSERT sees a fresh snapshot after acquiring the lock. The transaction releases it
+  -- on commit or when the connection closes on failure, including across server processes.
+  let connection ← Postgres.connect conninfo
+  discard <| Postgres.execute connection "BEGIN ISOLATION LEVEL READ COMMITTED" #[]
+  discard <| Postgres.execute connection "SELECT pg_advisory_xact_lock(720312)" #[]
+  let rows ← Postgres.execute connection
     s!"INSERT INTO analyses (id, expires_at, engine_version, report) \
        SELECT $1, now() + make_interval(hours => $2::int), $3, $4::jsonb \
        WHERE (SELECT count(*) FROM analyses WHERE expires_at > now()) < $5::int \
+       AND (SELECT coalesce(sum(pg_column_size(report)), 0) FROM analyses) + octet_length($4::text) <= $6::bigint \
        RETURNING {times}"
-    #[id, toString settings.retentionHours, engineVersion, report, toString settings.maxStored]
+    #[id, toString settings.retentionHours, engineVersion, report, toString settings.maxStored,
+      toString settings.maxStoredBytes]
+  discard <| Postgres.execute connection "COMMIT" #[]
   match rows with
   | #[#[some createdAt, some expiresAt]] => return some { id, createdAt, expiresAt, report }
   | _ => return none

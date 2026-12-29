@@ -7,7 +7,20 @@ const api = process.env.CONFIGGUARD_URL ?? "http://127.0.0.1:8080";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   // The sample policies and their reviewed reports live next to the engine.
-  server: { fs: { allow: [".."] }, proxy: { "/api": api } },
+  server: {
+    fs: {
+      allow: [".", "../fixtures"],
+      deny: [
+        ".env",
+        ".env.*",
+        "*.{crt,pem,key}",
+        "**/.git/**",
+        "**/deploy/secrets/**",
+        "**/backups/**",
+      ],
+    },
+    proxy: { "/api": api },
+  },
   preview: { proxy: { "/api": api } },
   build: { target: "es2023", assetsInlineLimit: 0, license: { fileName: "licenses.txt" } },
   test: {

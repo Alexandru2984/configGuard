@@ -85,9 +85,13 @@ export default function Compare() {
     running.current = controller;
     setState({ kind: "running" });
     setStale(false);
+    const texts = {
+      before: before.current?.getText() ?? "",
+      after: after.current?.getText() ?? "",
+    };
 
     async function load(side: Side, selection: Selection): Promise<Source | null> {
-      const text = editors[side].current?.getText() ?? "";
+      const text = texts[side];
       try {
         const problem = unusable(text, text, maxBytes);
         if (problem) throw problem;
@@ -130,6 +134,13 @@ export default function Compare() {
     reset();
   }
 
+  function swap() {
+    const current = before.current?.getText() ?? "";
+    before.current?.setText(after.current?.getText() ?? "");
+    after.current?.setText(current);
+    reset();
+  }
+
   function reveal(side: Side | null, issue: Issue) {
     const editor = editors[side ?? "after"].current;
     if (issue.line !== null) editor?.revealPosition(issue.line, issue.column);
@@ -147,6 +158,9 @@ export default function Compare() {
     <div className="mx-auto w-full max-w-[90rem] flex-1 px-4 py-5 sm:px-6">
       <div className="flex flex-wrap items-center gap-2 pb-4">
         <h1 className="mr-auto text-lg font-bold">Compare two versions</h1>
+        <button type="button" className="button" onClick={swap}>
+          Swap versions
+        </button>
         <label className="flex items-center gap-2 text-sm">
           <span className="sr-only">Load an example</span>
           <select
@@ -165,7 +179,7 @@ export default function Compare() {
           </select>
         </label>
       </div>
-      <div className="grid gap-x-10 gap-y-6 lg:grid-cols-2">
+      <div className="grid gap-x-5 gap-y-4 lg:grid-cols-2">
         {(["before", "after"] as const).map((side) => (
           <Version
             key={side}
@@ -201,7 +215,7 @@ export default function Compare() {
         <p className="text-sm text-soft">Both versions are compared and not stored.</p>
       </div>
 
-      <section aria-labelledby="result-heading" className="mt-4 border-t border-line pt-5">
+      <section aria-labelledby="result-heading" className="workspace-panel mt-4">
         <div className="flex min-h-[3.1rem] flex-wrap items-center gap-2 pb-3">
           <h2 id="result-heading" className="mr-auto text-lg font-bold">
             Result
@@ -218,7 +232,7 @@ export default function Compare() {
             </button>
           )}
         </div>
-        {question && <ImportChoice imported={question} onChange={run} />}
+        {question && !stale && <ImportChoice imported={question} onChange={run} />}
         <div aria-live="polite">
           {state.kind === "idle" && (
             <Message>
@@ -235,7 +249,9 @@ export default function Compare() {
             <Message>Comparing… Large policies can take several seconds.</Message>
           )}
           {state.kind === "cancelled" && (
-            <Message>Cancelled. The server discards the result.</Message>
+            <Message>
+              Cancelled in this browser. The server may finish processing the request.
+            </Message>
           )}
           {state.kind === "failed" && (
             <>
@@ -252,7 +268,7 @@ export default function Compare() {
         {state.kind === "done" && (
           <ComparisonView
             comparison={state.comparison}
-            onRule={(side, id) => revealRule(side, id, state.sources)}
+            onRule={stale ? undefined : (side, id) => revealRule(side, id, state.sources)}
           />
         )}
       </section>
@@ -272,7 +288,10 @@ interface VersionProps {
 function Version({ title, editor, initialText, maxBytes, onChange, onOpen }: VersionProps) {
   const [fileError, setFileError] = useState<string | null>(null);
   return (
-    <section aria-label={title} className="flex h-[44dvh] min-h-72 min-w-0 flex-col">
+    <section
+      aria-label={title}
+      className="workspace-panel flex h-[44dvh] min-h-72 min-w-0 flex-col"
+    >
       <div className="flex items-center gap-2 pb-2">
         <h2 className="mr-auto font-semibold">{title}</h2>
         <OpenFile

@@ -175,6 +175,33 @@ describe("Compare", () => {
     expect(await screen.findByText(/There is nothing to analyze/)).toBeVisible();
   });
 
+  it("compares a snapshot of both versions even if one is edited while reading the other", async () => {
+    let release: (() => void) | undefined;
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      if (url.endsWith("/version")) return json(500, {});
+      calls.push(String(init.body));
+      if (calls.length === 1) await waiting;
+      if (url.endsWith("/comparisons")) return json(200, complete);
+      return json(200, { valid: true, issues: [] });
+    });
+    render(<Compare />);
+    type("Current version", '{"name":"original"}');
+    type("New version", '{"name":"candidate"}');
+    await start();
+    await waitFor(() => expect(calls).toHaveLength(1));
+    type("Current version", '{"name":"edited"}');
+    release?.();
+    expect(await screen.findByText(/has changed since this comparison/)).toBeVisible();
+    expect(JSON.parse(calls.at(-1) ?? "{}")).toMatchObject({
+      before: { name: "original" },
+      after: { name: "candidate" },
+    });
+  });
+
   it("says when a version changed after the comparison", async () => {
     api({
       "/policies/validate": () => json(200, { valid: true, issues: [] }),

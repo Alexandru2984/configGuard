@@ -64,6 +64,7 @@ const groups = {
 
 for (const [path, data, requests] of [
   ["/api/v1/analyses", policy, 16],
+  ["/api/v1/policies/validate", policy, 16],
   ["/api/v1/imports/iptables", rules, 21],
   ["/api/v1/imports/nftables", tables, 21],
   ["/api/v1/imports/aws-security-groups", groups, 21],
@@ -95,6 +96,19 @@ test("counts an IPv6 network as one client", async ({ request }) => {
   expect(responses.filter((r) => r.status() === 429).length).toBeGreaterThanOrEqual(4);
 });
 
+test("counts a compressed IPv6 network as one client", async ({ request }) => {
+  const network = `2001:db8:${1 + Math.floor(Math.random() * 0xfffe)}:0`;
+  const responses = await Promise.all(
+    Array.from({ length: 16 }, (_, i) =>
+      request.post("/api/v1/analyses", {
+        data: policy,
+        headers: { "X-Real-IP": `${network}::${i + 1}` },
+      }),
+    ),
+  );
+  expect(responses.filter((r) => r.status() === 429).length).toBeGreaterThanOrEqual(4);
+});
+
 test("lets two large documents through for a comparison", async ({ request }) => {
   const document = JSON.stringify(policy) + " ".repeat(250_000);
   const response = await request.post("/api/v1/comparisons", {
@@ -112,4 +126,20 @@ test("rejects large bodies in the format of the API", async ({ request }) => {
   });
   expect(response.status()).toBe(413);
   expect(await response.json()).toMatchObject({ error: { code: "document_too_large" } });
+});
+
+test("serves indexable pages and keeps saved report pages out of search", async ({ request }) => {
+  const home = await request.get("/");
+  expect(await home.text()).toContain("Understand your firewall before deploying changes");
+  const docs = await request.get("/docs");
+  expect(await docs.text()).toContain('rel="canonical" href="https://config.micutu.com/docs"');
+  const report = await request.get("/report");
+  expect(await report.text()).toContain('name="robots" content="noindex, nofollow"');
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("https://config.micutu.com/analyze");
+  expect(sitemap).not.toContain("/report");
+  expect((await request.get("/unknown-configguard-page")).status()).toBe(404);
+  const redirect = await request.get("/analyze/?sample=blank", { maxRedirects: 0 });
+  expect(redirect.status()).toBe(308);
+  expect(redirect.headers().location).toBe("/analyze?sample=blank");
 });

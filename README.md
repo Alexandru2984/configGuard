@@ -30,6 +30,13 @@ $ configguard analyze fixtures/policies/misconfigured.json
 
 (One of nine findings, shortened.)
 
+## Web workspace
+
+At <https://config.micutu.com>, analyze or compare a supported policy format, filter findings and
+packet changes, and export JSON or plain-text reports. The traffic lab can test reachability and
+append an invariant or query to the policy. Verified cleanup proposes removing unused and redundant
+rules from complete, unconditional policies, and exports a candidate only after an equivalence check.
+
 ## What the result means
 
 Invariants, queries and unused rules are decided for **every** IPv4 or IPv6 packet, not for a sample. The

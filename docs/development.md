@@ -4,7 +4,7 @@
 
 - [elan](https://github.com/leanprover/elan); it installs the Lean version in `core/lean-toolchain`
 - A C compiler and libpq with headers (`gcc libpq-dev` on Debian and Ubuntu, x86-64)
-- Node.js 24
+- Node.js 24.24.0 or a newer patched 24.x release
 - Docker with Compose, for the database and the complete stack
 
 ## Engine and server
@@ -41,6 +41,7 @@ cd web
 npm ci
 npm run dev          # proxies /api to CONFIGGUARD_URL, default http://127.0.0.1:8080
 npm run lint && npm run typecheck && npm test && npm run build
+# The build also renders public pages and their metadata, sitemap, robots.txt and 404 page.
 ```
 
 ## Tests
@@ -49,10 +50,11 @@ npm run lint && npm run typecheck && npm test && npm run build
 |---|---|---|
 | Proofs, axioms, engine | `core/test.sh` | elan |
 | Components and helpers | `npm test` in `web` | |
-| API contract, abuse, load | `npm run test:api` in `web` | a server; `CONFIGGUARD_URL`, and `CONFIGGUARD_STORAGE=true` if it saves reports |
-| Browser, accessibility, proxy | `npm run test:e2e` in `web` | the Compose stack; `npx playwright install --only-shell chromium` |
-| Log privacy | `deploy/check-logs.sh` | the stack, after the browser tests |
-| Backup and restore | `deploy/test-restore.sh` | the stack; replaces its data |
+| API contract, abuse, load | `npm run test:api` in `web` | explicit `CONFIGGUARD_URL` for a test API, and `CONFIGGUARD_STORAGE=true` if it saves reports |
+| Browser, accessibility, proxy | `npm run test:e2e` in `web` | explicit `CONFIGGUARD_URL` for a disposable web stack; `npx playwright install --only-shell chromium` |
+| Runtime OS vulnerabilities | `deploy/scan-images.sh IMAGE [IMAGE ...]` | explicitly built local image tags, scanner database access; fails on high/critical findings with vendor fixes |
+| Log privacy | `deploy/check-logs.sh` | explicit `COMPOSE_PROJECT_NAME` for the test stack, after browser tests |
+| Backup and restore | `deploy/test-restore.sh` | disposable Compose project with explicit `COMPOSE_PROJECT_NAME` and `CONFIGGUARD_HTTP_PORT`; replaces test data |
 
 The contract tests need direct access to the API, because the proxy limits requests per address. The
 address of its container works from the same host; see the metrics example in

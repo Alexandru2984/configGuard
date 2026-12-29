@@ -1,9 +1,12 @@
 import { defineConfig, devices } from "@playwright/test";
 
 /**
- * Runs against a deployed stack, by default the one of `docker compose up`, because the content
+ * Runs against an explicitly selected test stack, because the content
  * security policy and the proxy limits are part of what is tested.
  */
+const target = process.env.CONFIGGUARD_URL;
+if (!target) throw new Error("Set CONFIGGUARD_URL to an isolated browser test stack.");
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 30_000,
@@ -12,7 +15,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: [["list"]],
   use: {
-    baseURL: process.env.CONFIGGUARD_URL ?? "http://127.0.0.1:18890",
+    baseURL: target,
     trace: "retain-on-failure",
   },
   projects: [

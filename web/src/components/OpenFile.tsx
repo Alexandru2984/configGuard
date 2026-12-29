@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 interface Props {
   /** Names the document for screen readers when a page has more than one. */
@@ -11,18 +11,27 @@ interface Props {
 /** Reads a text file in the browser. */
 export function OpenFile({ label = "Policy file", maxBytes, onOpen, onError }: Props) {
   const input = useRef<HTMLInputElement>(null);
+  const reading = useRef(0);
+  useEffect(
+    () => () => {
+      reading.current++;
+    },
+    [],
+  );
 
   async function open(file: File | undefined) {
     if (!file) return;
+    const request = ++reading.current;
     if (file.size > maxBytes) {
       onError(`${file.name} is larger than ${maxBytes / 1024} KiB.`);
       return;
     }
     try {
       const bytes = await file.arrayBuffer();
-      onOpen(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      if (request === reading.current)
+        onOpen(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
     } catch {
-      onError(`${file.name} is not a UTF-8 text file.`);
+      if (request === reading.current) onError(`${file.name} is not a UTF-8 text file.`);
     }
   }
 
@@ -31,7 +40,7 @@ export function OpenFile({ label = "Policy file", maxBytes, onOpen, onError }: P
       <input
         ref={input}
         type="file"
-        accept=".json,.rules,.txt,.v4,application/json,text/plain"
+        accept=".json,.rules,.nft,.conf,.txt,.v4,.v6,application/json,text/plain"
         className="hidden"
         aria-label={label}
         onChange={(e) => {

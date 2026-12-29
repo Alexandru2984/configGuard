@@ -46,11 +46,11 @@ while typing and shows what the API returns.
    frontend with its security headers.
 2. `Server.Http` adapts Lean's `Std.Http` server. It assigns a request identifier and reads at most
    256 KiB of body.
-3. `Server.Api` checks route, method and media type, and decodes the policy.
+3. `Server.Api` checks route, method and media type.
 4. `Server.Gate` admits a limited number of analyses. They run on dedicated threads, so waiting and
    running analyses do not delay other requests. When the queue is full, the answer is 503.
-5. The engine runs within a fixed work limit and always terminates.
-6. If the client asked for it, `Server.Store` saves the report.
+5. The admitted worker decodes the document and runs the engine within a fixed work limit.
+6. If the client asked for it, `Server.Store` saves the report. At most eight storage requests run concurrently; a transaction lock serializes the capacity check and insertion.
 
 An analysis is not interrupted when its client disconnects. It ends within its work limit, which is
 a few seconds at most.

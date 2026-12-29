@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import misconfigured from "../../../fixtures/expected/misconfigured.json";
 import type { Evidence, Report, RuleResult } from "../api/types";
 import { annotate, foldQuiet, ruleBehind } from "./annotate";
+import { reportText } from "./download";
 import { describePacket, ruleNumbers } from "./labels";
 import { language, locateById, locatePointer } from "./locate";
 import { chainIn, ruleFormat } from "./rules";
@@ -191,4 +192,12 @@ it("describes packets with and without ports", () => {
   expect(
     describePacket({ ...packet, source: "2001:db8::1", destination: "::1", sourcePort: null }),
   ).toBe("tcp from 2001:db8::1 to [::1]:80");
+});
+
+it("exports plain text with evidence and the incomplete-analysis status", () => {
+  const text = reportText({ ...report, complete: false, inconclusive: ["budget exhausted"] });
+  expect(text).toContain("Analysis: incomplete");
+  expect(text).toContain("budget exhausted");
+  expect(text).toContain("Evidence:");
+  expect(text).toContain("deny-vpn");
 });

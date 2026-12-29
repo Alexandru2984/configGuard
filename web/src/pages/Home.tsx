@@ -32,16 +32,15 @@ const packets = [
 
 export function Home() {
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 sm:px-6">
-      <section className="grid gap-x-16 gap-y-10 py-10 lg:grid-cols-[1fr_1.05fr] lg:py-16">
+    <div className="mx-auto w-full max-w-7xl px-4 sm:px-6">
+      <section className="grid items-center gap-x-16 gap-y-8 py-10 lg:grid-cols-[1fr_1.05fr] lg:py-16">
         <div>
-          <h1 className="text-4xl font-bold leading-[1.08] tracking-tight sm:text-5xl">
-            Find the firewall rules that never run
+          <h1 className="max-w-2xl text-4xl font-bold leading-[1.04] tracking-tight sm:text-5xl xl:text-6xl">
+            Understand your firewall before deploying changes
           </h1>
           <p className="mt-5 max-w-lg text-lg leading-relaxed">
-            ConfigGuard reads your rules in order and checks every possible packet against them. It
-            shows which rules have no effect, which of your requirements do not hold, and the packet
-            that gets through.
+            Analyze the traffic your firewall allows or blocks. Find shadowed rules, broken
+            isolation requirements and the concrete packets that explain them.
           </p>
           <p className="mt-4 max-w-lg leading-relaxed text-soft">
             Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, of{" "}
@@ -68,6 +67,18 @@ export function Home() {
           </p>
         </div>
         <Example />
+      </section>
+
+      <section aria-label="Analysis workflows" className="grid gap-3 pb-10 md:grid-cols-3">
+        <Workflow title="Analyze a policy" href="/analyze?sample=misconfigured">
+          Inspect findings, explore reachability in the traffic lab and verify a rule cleanup.
+        </Workflow>
+        <Workflow title="Compare a change" href="/compare?sample=three-tier">
+          See newly allowed or denied traffic, including changes that depend on conditional rules.
+        </Workflow>
+        <Workflow title="Define requirements" href="/docs">
+          Describe isolation and availability requirements for IPv4 and IPv6 policies.
+        </Workflow>
       </section>
 
       <section aria-labelledby="answers" className="border-t border-line py-10">
@@ -139,14 +150,26 @@ export function Home() {
 }
 
 /** The example policy with a choice of packets, each followed to the rule that decides it. */
+function Workflow({ title, href, children }: { title: string; href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="block rounded-xl border border-line bg-surface p-5 hover:border-accent"
+    >
+      <h2 className="font-bold text-accent">{title}</h2>
+      <p className="mt-2 text-sm leading-relaxed text-soft">{children}</p>
+    </Link>
+  );
+}
+
 function Example() {
   const [chosen, setChosen] = useState(0);
   const packet = packets[chosen];
   if (!packet?.evidence) return null;
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 rounded-2xl border border-line bg-surface p-4 shadow-sm sm:p-6">
       <fieldset>
-        <legend className="font-semibold">Send a packet through these eight rules</legend>
+        <legend className="text-lg font-bold">Send a packet through these eight rules</legend>
         <div className="mt-2 space-y-0.5">
           {packets.map((p, i) => (
             <label key={p.label} className="flex cursor-pointer items-center gap-2.5 py-1">
@@ -162,7 +185,7 @@ function Example() {
           ))}
         </div>
       </fieldset>
-      <div className="mt-4 bg-sunken p-4 sm:p-5">
+      <div className="mt-4 rounded-lg border border-line bg-sunken p-3 sm:p-5">
         <PacketTrace
           key={chosen}
           full

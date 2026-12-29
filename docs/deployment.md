@@ -34,7 +34,8 @@ Variables in `.env`; see [`.env.example`](../.env.example). The API itself reads
 | `CONFIGGUARD_MAX_QUEUED` | 4 | Analyses that wait; further ones get 503 |
 | `CONFIGGUARD_STORAGE` | `false` | Whether reports can be saved |
 | `CONFIGGUARD_RETENTION_HOURS` | 24 | Lifetime of a saved report |
-| `CONFIGGUARD_MAX_STORED` | 2000 | Saved reports at the same time |
+| `CONFIGGUARD_MAX_STORED` | 2000 | Unexpired saved reports at the same time |
+| `CONFIGGUARD_MAX_STORED_BYTES` | 536870912 | Budget for stored report values, including expired reports before purge; database overhead and WAL are additional |
 | `PGHOST`, `PGUSER`, … | | [libpq variables](https://www.postgresql.org/docs/current/libpq-envars.html), only with storage |
 
 Invalid values stop the server at startup. With `CONFIGGUARD_STORAGE=false` the API does not use a
@@ -54,6 +55,15 @@ tunnel already lead every name to the nginx of the host, so neither DNS nor the 
    on the host still answers.
 
 To take it offline, remove the link and reload. Nothing else has to change.
+
+## Container security updates
+
+Base images stay pinned by digest. The web and PostgreSQL images apply available package security
+updates from their existing Alpine release at build time. The database and migration job use the
+same tagged PostgreSQL image and keep PostgreSQL 18.6. Rebuild the relevant images without the
+Docker build cache when refreshing package patches, then verify the stack before activation.
+CI scans all three runtime images for high and critical OS package vulnerabilities and fails when
+a vendor fix is available. Unfixed findings remain visible in the scanner output.
 
 ## Updating and rolling back
 
@@ -76,12 +86,14 @@ migration.
 ```sh
 ./deploy/backup.sh                         # prints the path of the dump
 ./deploy/restore.sh backups/FILE.dump      # stops the API and replaces the data in one transaction
-./deploy/test-restore.sh                   # full cycle; for staging, because it replaces the data
+COMPOSE_PROJECT_NAME=configguard-test CONFIGGUARD_HTTP_PORT=18891 ./deploy/test-restore.sh
+                                             # requires a running disposable project on that port
 ```
 
 Reports live for a day and can be created again from the policy, so losing them is an inconvenience.
-Backups matter most before migrations. They contain reports, are readable for their owner only and
-are deleted by the next backup after two days (`BACKUP_DAYS`).
+Backups matter most before migrations. They are readable for their owner only and may contain expired
+reports, so the operator must enforce the configured recovery and retention policy. The backup script
+never deletes earlier recovery points.
 
 ## Operation
 
@@ -90,8 +102,8 @@ are deleted by the next backup after two days (`BACKUP_DAYS`).
 - `docker compose logs api` has one JSON object per request with the identifier that clients see.
 - Metrics in Prometheus format are at `/metrics` of the API container and are not published:
   `curl "http://$(docker inspect configguard-api-1 --format '{{(index .NetworkSettings.Networks "configguard_app").IPAddress}}'):8080/metrics"`
-- Rebuild regularly to get security updates of the base images. Their digests are pinned in the
-  Dockerfiles and in `compose.yaml` and have to be raised by hand.
+- Rebuild regularly to refresh available package fixes. Review and update pinned base image digests
+  in the Dockerfiles when a new upstream image is available.
 - Changing a database password: delete the file in `deploy/secrets` and run `init-secrets.sh`, then
   `docker compose up --detach --force-recreate`. That applies a new `app_password`. PostgreSQL only reads `db_password` when it creates the
   volume, so that one must also be changed with `ALTER ROLE postgres PASSWORD`.

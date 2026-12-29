@@ -18,6 +18,7 @@ open ConfigGuard Std.Async
 structure App where
   settings : Settings
   gate : Gate
+  storagePending : IO.Ref Nat
   metrics : Metrics
 
 structure Response where
@@ -60,15 +61,22 @@ private def storage {α : Type} (app : App) (action : IO α) : Handler α := do
   unless app.settings.storage do
     throw { status := 409, code := "storage_disabled"
             message := "This server does not save analyses." }
-  let task : Task (Except IO.Error α) ← IO.asTask action (prio := .dedicated)
-  let result ← (await task : Async (Except IO.Error α))
-  match result with
-  | .ok a => return a
-  | .error e =>
-    app.metrics.countStorageError
-    Log.error "storage_failed" #[("reason", toString e)]
+  let admitted ← app.storagePending.modifyGet fun n => if n < 8 then (true, n + 1) else (false, n)
+  unless admitted do
     throw { status := 503, code := "storage_unavailable"
             message := "Saved analyses are temporarily unavailable.", headers := [("Retry-After", "10")] }
+  try
+    let task : Task (Except IO.Error α) ← IO.asTask action (prio := .dedicated)
+    let result ← (await task : Async (Except IO.Error α))
+    match result with
+    | .ok a => return a
+    | .error _ =>
+      app.metrics.countStorageError
+      Log.error "storage_failed"
+      throw { status := 503, code := "storage_unavailable"
+              message := "Saved analyses are temporarily unavailable.", headers := [("Retry-After", "10")] }
+  finally
+    app.storagePending.modify (· - 1)
 
 /-- The result of reading a document, or a failure with `code` if it is JSON but not valid. -/
 private def accept {α : Type} (code message : String) : Except (Array Issue) α → Handler α
@@ -128,11 +136,11 @@ private def createAnalysis (app : App) (store : Bool) (body : ByteArray) : Handl
   if store && !app.settings.storage then
     throw { status := 409, code := "storage_disabled"
             message := "This server does not save analyses. Repeat the request without 'store'." }
-  let policy ← accept "invalid_policy" "The document is not a valid policy." (readPolicy body)
   let start ← IO.monoMsNow
-  let (report, complete) ← admitted app fun () =>
+  let result ← admitted app fun () => (readPolicy body).map fun policy =>
     let report := analyze policy
     ((Render.report report).render, report.inconclusive.isEmpty)
+  let (report, complete) ← accept "invalid_policy" "The document is not a valid policy." result
   app.metrics.countAnalysis ((← IO.monoMsNow) - start) complete
   unless store do return { status := 200, body := some (analysisBody none report) }
   let some saved ← storage app (Store.save app.settings engineVersion report)
@@ -144,17 +152,18 @@ private def createAnalysis (app : App) (store : Bool) (body : ByteArray) : Handl
     headers := [("Location", s!"/api/v1/analyses/{saved.id}")] }
 
 private def createComparison (app : App) (body : ByteArray) : Handler Response := do
-  let (before, after) ← accept "invalid_policy" "A version is not a valid policy." (readVersions body)
   let start ← IO.monoMsNow
-  let (report, complete) ← admitted app fun () =>
+  let result ← admitted app fun () => (readVersions body).map fun (before, after) =>
     let c := comparePolicies workLimit before after
     ((Render.comparison before after c).render, c.complete)
+  let (report, complete) ← accept "invalid_policy" "A version is not a valid policy." result
   app.metrics.countAnalysis ((← IO.monoMsNow) - start) complete
   return { status := 200, body := some report }
 
 private def importRules (app : App) (read : Import.Reader) (body : ByteArray) : Handler Response := do
-  let fields ← accept "invalid_request" "The request has the wrong fields." <|
+  let decoded ← admitted app fun () =>
     readStrings ["text", "family", "chain", "inInterface", "outInterface", "groups"] ["text"] ["groups"] body
+  let fields ← accept "invalid_request" "The request has the wrong fields." decoded
   let one (key : String) : Option String := (fields.lookup key).bind (·.head?)
   let family ← match one "family" with
     | none => pure none
@@ -208,7 +217,7 @@ private def storeParameter (query : String) : Except Failure Bool :=
   | _ => .error { status := 400, code := "invalid_parameter"
                   message := "The only parameter is 'store', which is 'true' or 'false'." }
 
-private def route (app : App) (path query : String) : Option Route :=
+private def route (app : App) (path query : String) (reportId : Option String) : Option Route :=
   match (path.splitOn "/").drop 1 with
   | ["api", "v1", "health"] => some {
       name := "/api/v1/health", methods := [("GET", .plain (health app))] }
@@ -216,7 +225,7 @@ private def route (app : App) (path query : String) : Option Route :=
       name := "/api/v1/version", methods := [("GET", .plain (pure (version app)))] }
   | ["api", "v1", "policies", "validate"] => some {
       name := "/api/v1/policies/validate"
-      methods := [("POST", .document fun body => pure (validate body))] }
+      methods := [("POST", .document fun body => admitted app fun () => validate body)] }
   | ["api", "v1", "imports", "iptables"] => some {
       name := "/api/v1/imports/iptables"
       methods := [("POST", .document (importRules app @Iptables.read))] }
@@ -233,6 +242,20 @@ private def route (app : App) (path query : String) : Option Route :=
       name := "/api/v1/analyses"
       methods := [("POST", .document fun body => do
         createAnalysis app (← storeParameter query) body)] }
+  | ["api", "v1", "reports"] => some {
+      name := "/api/v1/reports"
+      methods := [
+        ("GET", .plain do
+          let some id := reportId.filter Store.isId | throw analysisNotFound
+          getAnalysis app id),
+        ("DELETE", .plain do
+          let some id := reportId.filter Store.isId | throw analysisNotFound
+          deleteAnalysis app id)] }
+  | ["api", "v1", "reports", "findings"] => some {
+      name := "/api/v1/reports/findings"
+      methods := [("GET", .plain do
+        let some id := reportId.filter Store.isId | throw analysisNotFound
+        getFindings app id)] }
   | ["api", "v1", "analyses", id] =>
     if !Store.isId id then none else some {
       name := "/api/v1/analyses/{id}"
@@ -252,13 +275,13 @@ Answers one request. `readBody` gets the largest accepted size. It is only calle
 take a document, after the method and the content type have been checked. Requiring the JSON media type
 also means that browsers never send such a request across origins without asking first.
 -/
-def handle (app : App) (requestId method target : String) (contentType : Option String)
+def handle (app : App) (requestId method target : String) (contentType reportId : Option String)
     (readBody : Nat → Handler ByteArray) : Async (String × Response) := do
   let (path, query) := match target.splitOn "?" with
     | [path] => (path, "")
     | path :: rest => (path, "?".intercalate rest)
     | [] => ("", "")
-  let some r := route app path query | return ("unknown", failure requestId notFound)
+  let some r := route app path query reportId | return ("unknown", failure requestId notFound)
   let run : Handler Response := do
     -- The HTTP library leaves out the body of responses to HEAD.
     let some endpoint := r.methods.lookup (if method == "HEAD" then "GET" else method)
@@ -276,8 +299,8 @@ def handle (app : App) (requestId method target : String) (contentType : Option 
     match ← run.run with
     | .ok response => return (r.name, response)
     | .error f => return (r.name, failure requestId f)
-  catch e =>
-    Log.error "request_failed" #[("requestId", requestId), ("reason", toString e)]
+  catch _ =>
+    Log.error "request_failed" #[("requestId", requestId)]
     return (r.name, failure requestId {
       status := 500, code := "internal_error", message := "The request could not be processed." })
 

@@ -92,6 +92,12 @@ def limits : TestM Unit := do
     tcp i .allow [⟨0, 9⟩] [⟨0, 9⟩] [⟨0, 9⟩])) none 20000
   measure "fragmenting" (policy (fragmenting 1000) [isolated .ipv4]) none 20000
   measure "grid" (policy (grid 16) [isolated .ipv4]) none 20000
+  let p := { policy (fragmenting 1000) [isolated .ipv4] with defaultAction := .allow }
+  let r := analyze p
+  check "exhausted default coverage is inconclusive"
+    (r.inconclusive.contains "default action coverage")
+  check "exhausted default coverage is not a confirmed finding"
+    (!r.findings.any (·.code == "default_allow"))
   for levels in [6, 8, 9, 10, 15] do measureImport s!"doubling {levels}" (doubling levels) 20000
   measureImport "returns" ("\n".intercalate (["*filter", ":INPUT DROP", ":r -", "-A INPUT -j r"] ++
     (List.range 2500).map (fun i =>

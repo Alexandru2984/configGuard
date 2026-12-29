@@ -310,17 +310,25 @@ def sensitiveServices : List (Nat × String) :=
 private def checkBroadRules (p : Policy) (statuses : List (Rule × RuleStatus)) :
     AnalyzeM Unit := do
   -- With a final rule that matches everything, the default action never applies.
-  if p.defaultAction = .allow &&
-      (← spend (covered · (p.rules.filter (!·.conditional)) (.everything p.families))) ≠ .yes then
-    add {
-      code := "default_allow", severity := .medium, kind := .risk
-      title := "Traffic without a matching rule is allowed"
-      explanation := "The default action is allow, so anything the rules forget is let through."
-      remediation := "Use deny as the default action and allow the required traffic explicitly." }
+  if p.defaultAction = .allow then
+    match ← spend (covered · (p.rules.filter (!·.conditional)) (.everything p.families)) with
+    | .yes => pure ()
+    | .unknown => unanswered "default action coverage"
+    | .no =>
+      add {
+        code := "default_allow", severity := .medium, kind := .risk
+        title := "Traffic without a matching rule is allowed"
+        explanation := "The default action is allow, so anything the rules forget is let through."
+        remediation := "Use deny as the default action and allow the required traffic explicitly." }
   for (r, status) in statuses do
     if r.action = .allow && !r.conditional && status = .effective then
-      let whole ← p.families.list.filterM fun f =>
-        return (← spend (covered · [r] (.everything f.only))) = .yes
+      let whole ← p.families.list.filterM fun f => do
+        match ← spend (covered · [r] (.everything f.only)) with
+        | .yes => return true
+        | .no => return false
+        | .unknown =>
+          unanswered s!"broad {f.name} coverage of rule '{r.id}'"
+          return false
       if let some f := whole.head? then
         let what := if whole = p.families.list then "" else s!"{f.name} "
         add {

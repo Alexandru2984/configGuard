@@ -161,7 +161,7 @@ as trusted. An `internet` zone can therefore be declared as `any`.
 | `duplicate_rule` | defect | low | The rule is never used, and an earlier rule matches the same packets with the same action. |
 | `unreachable_rule` | defect | low | The rule is never used, and earlier rules give all of its packets the same action. |
 | `redundant_rule` | observation | info | The rule is used, but without it every packet would get the same action. |
-| `default_allow` | risk | medium | The default action is `allow`, and the rules do not match every packet. |
+| `default_allow` | risk | medium | The default action is `allow`, and unconditional rules do not cover every packet. |
 | `allow_everything` | risk | high | An effective rule without further conditions allows every packet, or every packet of one family. |
 | `untrusted_to_trusted` | risk | medium | Some packet from an untrusted zone to a trusted zone is allowed. |
 | `sensitive_service_exposed` | risk | high | TCP to a port commonly used for administration or databases is allowed from an untrusted zone to a zone with more trust. |

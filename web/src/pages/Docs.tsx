@@ -103,6 +103,19 @@ export function Docs() {
         taken to have private addresses. Network ACLs, route tables and public addresses are not
         read: an open port is only reachable if they let traffic through as well.
       </p>
+      <h2>Traffic lab and verified cleanup</h2>
+      <p>
+        After analyzing a policy, open the traffic lab to test a source, destination, protocol and
+        optional ports. Choose reachability, must allow or must deny. Each check runs against the
+        analyzed document and can be added to its queries or invariants. Imported policies retain
+        their selected traffic scope. A check may be inconclusive if its work budget is exhausted.
+      </p>
+      <p>
+        For complete policies without conditional rules, verified rule cleanup can remove rules that
+        the engine identifies as unreachable or redundant. It enables export only after a complete
+        comparison finds no changed packet decisions. Review the cleaned policy before translating
+        it to a device configuration.
+      </p>
       <h2>Comparing two versions</h2>
       <p>
         A comparison lists the traffic that two versions treat differently: one entry for every pair

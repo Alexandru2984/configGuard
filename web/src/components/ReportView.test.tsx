@@ -18,6 +18,17 @@ const details = (title: string | RegExp) => {
 };
 
 describe("ReportView", () => {
+  it("filters findings by severity without changing the report verdict", async () => {
+    render(<ReportView report={bad} />);
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Severity" }), "critical");
+    expect(screen.getByText("2 of 2 invariants are violated")).toBeVisible();
+    expect(screen.getByText(/Showing 1 of 9 findings/)).toBeVisible();
+    expect(screen.getByText("Invariant 'no-public-ssh' is violated")).toBeVisible();
+    expect(screen.queryByText(/Rule 'deny-vpn' contradicts/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByText(/Rule 'deny-vpn' contradicts/)).toBeVisible();
+  });
+
   it("starts with a verdict", () => {
     render(<ReportView report={bad} />);
     expect(screen.getByText("2 of 2 invariants are violated")).toBeVisible();

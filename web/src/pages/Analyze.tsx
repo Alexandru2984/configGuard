@@ -7,9 +7,10 @@ import { Failure } from "../components/Failure";
 import { ImportChoice, type Selection } from "../components/ImportChoice";
 import { Message } from "../components/Message";
 import { OpenFile } from "../components/OpenFile";
+import { PolicyTools } from "../components/PolicyTools";
 import { ReportView } from "../components/ReportView";
 import { DEFAULT_MAX_BYTES, unusable } from "../lib/document";
-import { downloadJson } from "../lib/download";
+import { downloadJson, downloadReportText } from "../lib/download";
 import { familyLabel } from "../lib/labels";
 import { lineNotes, ruleFormat } from "../lib/rules";
 import { samples, sampleText } from "../lib/samples";
@@ -20,7 +21,7 @@ type State =
   | { kind: "running" }
   | { kind: "cancelled" }
   | { kind: "failed"; error: ApiError }
-  | { kind: "done"; analysis: Analysis };
+  | { kind: "done"; analysis: Analysis; document: string };
 
 export default function Analyze() {
   const [params] = useSearchParams();
@@ -30,6 +31,8 @@ export default function Analyze() {
   const version = useVersion();
   const maxBytes = version?.limits.documentBytes ?? DEFAULT_MAX_BYTES;
 
+  const [documentText, setDocumentText] = useState(initialText.current);
+  const documentBytes = new TextEncoder().encode(documentText).length;
   const [state, setState] = useState<State>({ kind: "idle" });
   const [stale, setStale] = useState(false);
   const [store, setStore] = useState(false);
@@ -72,7 +75,7 @@ export default function Analyze() {
       const document = source ? JSON.stringify(source.policy) : text;
       const analysis = await analyze(document, store, controller.signal);
       if (controller.signal.aborted) return;
-      setState({ kind: "done", analysis });
+      setState({ kind: "done", analysis, document });
       mark(text, analysis.report, source);
     } catch (error) {
       if (controller.signal.aborted) return;
@@ -88,8 +91,10 @@ export default function Analyze() {
   function replace(text: string) {
     setFileError(null);
     editor.current?.setText(text);
+    setDocumentText(text);
     running.current?.abort();
     setImported(null);
+    setStale(false);
     setState({ kind: "idle" });
   }
 
@@ -105,10 +110,10 @@ export default function Analyze() {
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[90rem] flex-1 gap-x-10 gap-y-8 px-4 py-5 sm:px-6 lg:grid-cols-2">
+    <div className="mx-auto grid w-full max-w-[90rem] flex-1 gap-x-5 gap-y-6 px-3 py-5 sm:px-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
       <section
         aria-labelledby="policy-heading"
-        className="flex h-[70dvh] min-h-96 min-w-0 flex-col lg:sticky lg:top-5 lg:h-[calc(100dvh-6.5rem)]"
+        className="workspace-panel flex h-[68dvh] min-h-96 min-w-0 flex-col lg:sticky lg:top-5 lg:h-[calc(100dvh-6.5rem)]"
       >
         <div className="flex flex-wrap items-center gap-2 pb-3">
           <h1 id="policy-heading" className="mr-auto text-lg font-bold">
@@ -138,13 +143,22 @@ export default function Analyze() {
             {fileError}
           </p>
         )}
-        <div className="min-h-0 flex-1 overflow-hidden">
+        <div className="min-h-0 flex-1 overflow-hidden rounded-lg border border-line">
           <Editor
             ref={editor}
             label="Policy document"
             initialText={initialText.current}
-            onChange={() => setStale(true)}
+            onChange={(text) => {
+              setStale(true);
+              setDocumentText(text);
+            }}
           />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-1 pt-2 text-xs text-soft">
+          <span>{ruleFormat(documentText) ?? "JSON policy"}</span>
+          <span className={documentBytes > maxBytes ? "text-deny" : ""}>
+            {documentBytes.toLocaleString()} / {maxBytes.toLocaleString()} bytes
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-3">
           {state.kind === "running" ? (
@@ -172,12 +186,12 @@ export default function Analyze() {
         </div>
       </section>
 
-      <section aria-labelledby="result-heading" className="min-w-0">
+      <section aria-labelledby="result-heading" className="workspace-panel min-w-0 space-y-4">
         <div className="flex min-h-[3.1rem] flex-wrap items-center gap-2 pb-3">
           <h2 id="result-heading" className="mr-auto text-lg font-bold">
             Result
           </h2>
-          {state.kind === "done" && imported && (
+          {state.kind === "done" && imported && !stale && (
             <button
               type="button"
               className="button"
@@ -188,17 +202,28 @@ export default function Analyze() {
             </button>
           )}
           {state.kind === "done" && (
-            <button
-              type="button"
-              className="button"
-              onClick={() => downloadJson(state.analysis.report.policyName, state.analysis.report)}
-            >
-              Download report
-            </button>
+            <>
+              <button
+                type="button"
+                className="button"
+                onClick={() =>
+                  downloadJson(state.analysis.report.policyName, state.analysis.report)
+                }
+              >
+                Download report
+              </button>
+              <button
+                type="button"
+                className="button"
+                onClick={() => downloadReportText(state.analysis.report)}
+              >
+                Download text
+              </button>
+            </>
           )}
         </div>
-        {imported && <ImportChoice imported={imported} onChange={run} />}
-        {imported?.families.length === 1 && <OtherFamily imported={imported} />}
+        {imported && !stale && <ImportChoice imported={imported} onChange={run} />}
+        {!stale && imported?.families.length === 1 && <OtherFamily imported={imported} />}
         <div aria-live="polite">
           {state.kind === "idle" && (
             <Message>
@@ -215,7 +240,10 @@ export default function Analyze() {
             <Message>Analyzing… Large policies can take several seconds.</Message>
           )}
           {state.kind === "cancelled" && (
-            <Message>Cancelled. The server discards the result.</Message>
+            <Message>
+              Cancelled in this browser. The server may finish processing and save a requested
+              report.
+            </Message>
           )}
           {state.kind === "failed" && <Failure error={state.error} onIssue={reveal} />}
           {state.kind === "done" && stale && (
@@ -225,10 +253,13 @@ export default function Analyze() {
           )}
           {state.kind === "done" && <SavedLink analysis={state.analysis} />}
         </div>
+        {state.kind === "done" && !stale && (
+          <PolicyTools document={state.document} report={state.analysis.report} onApply={replace} />
+        )}
         {state.kind === "done" && (
           <ReportView
             report={state.analysis.report}
-            onRule={(id) => revealRule(id, state.analysis.report)}
+            onRule={stale ? undefined : (id) => revealRule(id, state.analysis.report)}
           />
         )}
       </section>

@@ -9,13 +9,16 @@
  * colored word stands out. The dark theme only changes the values.
  */
 :root {
-  --page: #ffffff;
-  --sunken: #f0f3f4;
-  --ink: #12181c;
-  --soft: #52606a;
-  --line: #d3d9dd;
-  --rail: #8b98a1;
-  --bar: #12181c;
+  --page: #f8fafc;
+  --sunken: #edf3f7;
+  --surface: #ffffff;
+  --ink: #14283b;
+  --soft: #4b6173;
+  --line: #d1dce5;
+  --rail: #7d92a2;
+  --bar: #102638;
+  --accent: #14657a;
+  --accent-ink: #ffffff;
   --on-bar: #f0f3f4;
   --allow: #0b6b43;
   --deny: #b0280f;
@@ -26,13 +29,16 @@
 }
 
 [data-theme="dark"] {
-  --page: #13191d;
-  --sunken: #1b2328;
-  --ink: #e9eef0;
-  --soft: #a3b0b8;
-  --line: #333e45;
-  --rail: #71808a;
-  --bar: #0a0e11;
+  --page: #101b26;
+  --sunken: #192936;
+  --surface: #152431;
+  --ink: #e9f1f5;
+  --soft: #aec0cd;
+  --line: #354a5a;
+  --rail: #8095a5;
+  --bar: #0a1620;
+  --accent: #87cbdc;
+  --accent-ink: #102638;
   --on-bar: #e9eef0;
   --allow: #62cf9b;
   --deny: #ff9a84;
@@ -45,6 +51,9 @@
 @theme inline {
   --color-page: var(--page);
   --color-sunken: var(--sunken);
+  --color-surface: var(--surface);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
   --color-ink: var(--ink);
   --color-soft: var(--soft);
   --color-line: var(--line);
@@ -100,15 +109,35 @@
 
 @layer components {
   .button {
-    @apply inline-flex min-h-9 items-center justify-center gap-2 rounded-sm border border-rail bg-page px-3.5 py-1.5 text-sm font-semibold text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex min-h-10 items-center justify-center gap-2 rounded-md border border-rail bg-page px-3.5 py-1.5 text-sm font-semibold text-ink hover:border-ink disabled:cursor-not-allowed disabled:opacity-55;
   }
 
   .button-primary {
-    @apply border-ink bg-ink text-page hover:bg-soft;
+    @apply border-accent bg-accent text-accent-ink hover:opacity-90;
+  }
+
+  .field {
+    @apply block w-full min-w-0 min-h-10 rounded-md border border-rail bg-page px-3 py-2 text-sm text-ink;
+  }
+
+  .field-label {
+    @apply grid gap-1 text-sm font-medium;
+  }
+
+  .workspace-panel {
+    @apply rounded-xl border border-line bg-surface p-3 sm:p-5;
+  }
+
+  .tool-panel {
+    @apply rounded-xl border border-line bg-sunken p-4;
   }
 
   .link {
     @apply font-medium text-ink underline decoration-rail underline-offset-3 hover:decoration-ink;
+  }
+
+  progress {
+    accent-color: var(--accent);
   }
 
   .verdict {

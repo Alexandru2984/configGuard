@@ -7,7 +7,7 @@ function NavLink({ href, children }: { href: string; children: ReactNode }) {
     <Link
       href={href}
       aria-current={active ? "page" : undefined}
-      className={`rounded px-2 py-1 text-sm font-medium hover:underline ${active ? "underline decoration-2 underline-offset-6" : "opacity-80"}`}
+      className={`rounded-md px-3 py-2 text-sm font-medium hover:bg-white/10 ${active ? "bg-white/15" : "opacity-90"}`}
     >
       {children}
     </Link>
@@ -15,7 +15,9 @@ function NavLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 function ThemeButton() {
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme ?? "light");
+  const [theme, setTheme] = useState(
+    typeof document === "undefined" ? "light" : (document.documentElement.dataset.theme ?? "light"),
+  );
   const other = theme === "dark" ? "light" : "dark";
   return (
     <button
@@ -43,19 +45,23 @@ function ThemeButton() {
 export function Layout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <a
-        href="#main"
+      <button
+        type="button"
+        onClick={() => document.getElementById("main")?.focus()}
         className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:m-2 focus:rounded focus:bg-page focus:text-ink focus:px-3 focus:py-2"
       >
         Skip to content
-      </a>
-      <header className="on-bar bg-bar text-on-bar">
-        <div className="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-6 gap-y-1 px-4 py-2.5 sm:px-6">
-          <Link href="/" className="flex items-center gap-2 font-bold [font-stretch:115%]">
+      </button>
+      <header className="on-bar border-b border-line bg-bar text-on-bar">
+        <div className="mx-auto flex max-w-[90rem] flex-wrap items-center gap-x-6 gap-y-1 px-4 py-3 sm:px-6">
+          <Link href="/" className="flex items-center gap-2 text-lg font-bold [font-stretch:115%]">
             <img src="/icon.svg" alt="" className="size-6" />
             ConfigGuard
           </Link>
-          <nav aria-label="Main" className="order-last flex w-full gap-1 sm:order-none sm:w-auto">
+          <nav
+            aria-label="Main"
+            className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto"
+          >
             <NavLink href="/analyze">Analyze</NavLink>
             <NavLink href="/compare">Compare</NavLink>
             <NavLink href="/docs">Documentation</NavLink>
@@ -66,9 +72,25 @@ export function Layout({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main id="main" className="flex flex-1 flex-col">
+      <main id="main" tabIndex={-1} className="flex flex-1 flex-col">
         {children}
       </main>
+      <footer className="border-t border-line bg-surface">
+        <div className="mx-auto flex max-w-[90rem] flex-wrap items-center justify-between gap-3 px-4 py-4 text-sm text-soft sm:px-6">
+          <span>ConfigGuard · Firewall policy analysis</span>
+          <div className="flex flex-wrap gap-4">
+            <Link href="/privacy" className="link">
+              Privacy
+            </Link>
+            <Link href="/docs" className="link">
+              Documentation
+            </Link>
+            <a href="https://github.com/Alexandru2984/configGuard" className="link">
+              Source code
+            </a>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

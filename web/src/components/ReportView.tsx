@@ -39,9 +39,61 @@ export function ReportView({ report, onRule }: FindingProps) {
         )}
         {!report.complete && <Incomplete report={report} />}
       </div>
+      <Overview report={report} />
       <Requirements report={report} />
       <Findings report={report} onRule={onRule} />
     </div>
+  );
+}
+
+function Overview({ report }: { report: Report }) {
+  const counts = [
+    {
+      label: "Critical / high findings",
+      value: report.findings.filter((f) => f.severity === "critical" || f.severity === "high")
+        .length,
+    },
+    {
+      label: "Violated invariants",
+      value: report.invariants.filter((i) => i.status === "violated").length,
+    },
+    {
+      label: "Unused / redundant rules",
+      value: report.rules.filter((r) => r.status === "unreachable" || r.status === "redundant")
+        .length,
+    },
+    { label: "Policy rules", value: report.rules.length },
+  ];
+  return (
+    <section aria-label="Analysis overview" className="space-y-3">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {counts.map(({ label, value }) => (
+          <div key={label} className="rounded-lg border border-line bg-sunken p-3">
+            <dt className="text-xs leading-snug text-soft">{label}</dt>
+            <dd className="mt-1 text-2xl font-bold tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {report.work && (
+        <div className="grid gap-1 text-xs text-soft">
+          <label className="flex flex-wrap justify-between gap-1" htmlFor="analysis-work">
+            <span>Work budget used</span>
+            <span>
+              {report.work.used.toLocaleString()} / {report.work.limit.toLocaleString()}
+            </span>
+          </label>
+          <progress
+            id="analysis-work"
+            className="h-2 w-full"
+            value={report.work.used}
+            max={report.work.limit}
+          />
+          <span>
+            {report.complete ? "All scheduled checks completed" : "Some checks have no answer"}
+          </span>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -270,16 +322,29 @@ function groupsOf(findings: Finding[], by: "class" | "severity") {
 
 function Findings({ report, onRule }: FindingProps) {
   const [by, setBy] = useState<Grouping>("rule");
-  const { findings } = report;
+  const [search, setSearch] = useState("");
+  const [severity, setSeverity] = useState("all");
+  const term = search.trim().toLowerCase();
+  const findings = report.findings.filter(
+    (f) =>
+      (severity === "all" || f.severity === severity) &&
+      (!term ||
+        [f.title, f.code, f.explanation, f.subject ?? "", ...f.rules].some((text) =>
+          text.toLowerCase().includes(term),
+        )),
+  );
+  const filtering = term !== "" || severity !== "all";
   // Findings are sorted by severity. The first one is open, to show that there is more to see.
   const open = findings.find((f) => f.severity === "critical" || f.severity === "high");
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-baseline gap-x-6 gap-y-2">
         <h3 className="font-bold">
-          {findings.length === 0 ? "Rules" : `Rules and ${plural(findings.length, "finding")}`}
+          {report.findings.length === 0
+            ? "Rules"
+            : `Rules and ${plural(report.findings.length, "finding")}`}
         </h3>
-        {findings.length > 0 && (
+        {report.findings.length > 0 && (
           <fieldset className="flex flex-wrap items-center gap-x-4 text-sm">
             <legend className="sr-only">Arrange findings by</legend>
             {groupings.map((g) => (
@@ -297,14 +362,68 @@ function Findings({ report, onRule }: FindingProps) {
           </fieldset>
         )}
       </div>
-      {findings.length === 0 && (
+      {report.findings.length > 0 && (
+        <div className="mb-4 grid gap-2 sm:grid-cols-[1fr_auto]">
+          <label className="field-label">
+            Search findings
+            <input
+              type="search"
+              className="field"
+              placeholder="Rule, issue, description…"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setBy("severity");
+              }}
+            />
+          </label>
+          <label className="field-label">
+            Severity
+            <select
+              className="field"
+              value={severity}
+              onChange={(event) => {
+                setSeverity(event.target.value);
+                setBy("severity");
+              }}
+            >
+              <option value="all">All severities</option>
+              {severities.map((s) => (
+                <option key={s} value={s}>
+                  {severityLabel[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          {filtering && (
+            <p className="text-sm text-soft sm:col-span-2" role="status">
+              Showing {findings.length} of {report.findings.length} findings.{" "}
+              <button
+                type="button"
+                className="link"
+                onClick={() => {
+                  setSearch("");
+                  setSeverity("all");
+                }}
+              >
+                Clear filters
+              </button>
+            </p>
+          )}
+        </div>
+      )}
+      {report.findings.length === 0 && (
         <p className="mb-4 max-w-prose text-sm leading-relaxed text-soft">
           No check reported a problem. This covers the checks described in the documentation, for
           this policy as written. It says nothing about how your firewall was configured from it.
         </p>
       )}
       {by === "rule" ? (
-        <RuleList report={report} onRule={onRule} open={open} />
+        <RuleList
+          report={filtering ? { ...report, findings } : report}
+          onRule={onRule}
+          open={open}
+        />
       ) : (
         <div className="space-y-6">
           {groupsOf(findings, by).map((group) => (

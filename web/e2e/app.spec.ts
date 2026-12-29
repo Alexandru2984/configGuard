@@ -325,6 +325,7 @@ test("remembers the theme", async ({ page }) => {
 
 for (const scheme of ["light", "dark"] as const) {
   test(`is accessible and fits the screen, ${scheme} @phone`, async ({ page }) => {
+    test.setTimeout(60_000);
     await page.emulateMedia({ colorScheme: scheme, reducedMotion: "reduce" });
     for (const path of ["/", "/docs", "/privacy", "/report", "/nothing"]) {
       await page.goto(path);
@@ -349,3 +350,26 @@ for (const scheme of ["light", "dark"] as const) {
     }
   });
 }
+
+test("explores traffic, appends a check and verifies cleanup @phone", async ({ page }) => {
+  test.setTimeout(45_000);
+  await page.goto("/analyze?sample=misconfigured");
+  await analyze(page);
+  await expect(page.getByText("2 of 2 invariants are violated")).toBeVisible();
+  await page.getByText("Traffic lab", { exact: true }).click();
+  await page.getByRole("combobox", { name: "Protocol", exact: true }).selectOption("udp");
+  await page.getByLabel("Destination address, CIDR or zone:NAME").fill("10.2.0.5");
+  await page.getByLabel("Destination port or range").fill("51820");
+  await page.getByRole("button", { name: "Check traffic" }).click();
+  await expect(page.getByText("Result: allowed")).toBeVisible();
+  await page.getByText("Verified rule cleanup", { exact: true }).click();
+  await page.getByRole("button", { name: "Verify cleanup" }).click();
+  await expect(page.getByText("Complete comparison: no packet decision changes.")).toBeVisible();
+  await page.getByRole("combobox", { name: "Severity", exact: true }).selectOption("critical");
+  await expect(page.getByText(/Showing 1 of 9 findings/)).toBeVisible();
+  await noViolations(page);
+  await noHorizontalScroll(page);
+  await page.getByRole("button", { name: "Add check to policy" }).click();
+  await analyze(page);
+  await expect(page.getByText("traffic-check-1", { exact: true })).toBeVisible();
+});

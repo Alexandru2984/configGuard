@@ -3,7 +3,7 @@ import { Link } from "wouter";
 import { ApiError, deleteAnalysis, getAnalysis } from "../api/client";
 import type { Analysis } from "../api/types";
 import { ReportView } from "../components/ReportView";
-import { downloadJson } from "../lib/download";
+import { downloadJson, downloadReportText } from "../lib/download";
 
 type State =
   | { kind: "loading" }
@@ -29,8 +29,13 @@ function messageOf(error: unknown): string {
 
 export function SavedReport() {
   const id = useFragment();
+  return <ReportForId key={id} id={id} />;
+}
+
+function ReportForId({ id }: { id: string }) {
   const [state, setState] = useState<State>({ kind: "loading" });
   const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -41,7 +46,9 @@ export function SavedReport() {
     const controller = new AbortController();
     setState({ kind: "loading" });
     getAnalysis(id, controller.signal).then(
-      (analysis) => setState({ kind: "ready", analysis: { ...analysis, id } }),
+      (analysis) => {
+        if (!controller.signal.aborted) setState({ kind: "ready", analysis: { ...analysis, id } });
+      },
       (error: unknown) => {
         if (!controller.signal.aborted) setState({ kind: "failed", message: messageOf(error) });
       },
@@ -51,11 +58,14 @@ export function SavedReport() {
 
   async function remove(target: string) {
     setDeleteError(null);
+    setDeleting(true);
     try {
       await deleteAnalysis(target);
       setState({ kind: "deleted" });
     } catch (error) {
       setDeleteError(messageOf(error));
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -103,16 +113,29 @@ export function SavedReport() {
         >
           Download report
         </button>
+        <button
+          type="button"
+          className="button"
+          onClick={() => downloadReportText(analysis.report)}
+        >
+          Download text
+        </button>
         {confirming ? (
           <>
             <button
               type="button"
               className="button border-deny text-deny"
+              disabled={deleting}
               onClick={() => remove(analysis.id)}
             >
-              Delete now
+              {deleting ? "Deleting…" : "Delete now"}
             </button>
-            <button type="button" className="button" onClick={() => setConfirming(false)}>
+            <button
+              type="button"
+              className="button"
+              disabled={deleting}
+              onClick={() => setConfirming(false)}
+            >
               Keep it
             </button>
           </>

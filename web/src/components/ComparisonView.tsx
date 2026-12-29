@@ -1,5 +1,6 @@
+import { useState } from "react";
 import type { Change, Comparison, Decision } from "../api/types";
-import { familyLabel, plural } from "../lib/labels";
+import { describePacket, familyLabel, plural } from "../lib/labels";
 import { ActionTag } from "./ActionTag";
 import { PacketLine } from "./PacketLine";
 
@@ -7,7 +8,7 @@ export type Side = "before" | "after";
 
 interface Props {
   comparison: Comparison;
-  onRule: (side: Side, id: string) => void;
+  onRule?: ((side: Side, id: string) => void) | undefined;
 }
 
 /** What the new version does differently, with newly allowed traffic first. */
@@ -16,6 +17,23 @@ export function ComparisonView({ comparison, onRule }: Props) {
   const [family, other] = families;
   const packet = family && !other ? `${familyLabel[family]} packet` : "packet";
   const partial = before.partial || after.partial;
+  const [direction, setDirection] = useState("all");
+  const [certainty, setCertainty] = useState("all");
+  const [search, setSearch] = useState("");
+  const term = search.trim().toLowerCase();
+  const filtered = changes.filter(
+    (c) =>
+      (direction === "all" || c.after.action === direction) &&
+      (certainty === "all" || c.certain === (certainty === "certain")) &&
+      (!term ||
+        [
+          describePacket(c.packet),
+          c.before.decidedBy ?? "default action",
+          c.after.decidedBy ?? "default action",
+          c.before.description,
+          c.after.description,
+        ].some((value) => value.toLowerCase().includes(term))),
+  );
   const allowed = changes.filter((c) => c.after.action === "allow");
   const denied = changes.filter((c) => c.after.action === "deny");
   return (
@@ -58,8 +76,59 @@ export function ComparisonView({ comparison, onRule }: Props) {
           </div>
         )}
       </div>
-      <Changes title="Newly allowed" changes={allowed} onRule={onRule} />
-      <Changes title="Newly denied" changes={denied} onRule={onRule} />
+      {changes.length > 0 && (
+        <div className="grid gap-3 rounded-xl border border-line bg-sunken p-4 sm:grid-cols-3">
+          <label className="field-label">
+            Search changes
+            <input
+              type="search"
+              className="field"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Address, port or rule…"
+            />
+          </label>
+          <label className="field-label">
+            Decision change
+            <select
+              className="field"
+              value={direction}
+              onChange={(event) => setDirection(event.target.value)}
+            >
+              <option value="all">All changes</option>
+              <option value="allow">Newly allowed</option>
+              <option value="deny">Newly denied</option>
+            </select>
+          </label>
+          <label className="field-label">
+            Certainty
+            <select
+              className="field"
+              value={certainty}
+              onChange={(event) => setCertainty(event.target.value)}
+            >
+              <option value="all">All outcomes</option>
+              <option value="certain">Certain</option>
+              <option value="possible">Conditional</option>
+            </select>
+          </label>
+          {filtered.length !== changes.length && (
+            <p className="text-sm text-soft sm:col-span-3" role="status">
+              Showing {filtered.length} of {changes.length} changes.
+            </p>
+          )}
+        </div>
+      )}
+      <Changes
+        title="Newly allowed"
+        changes={filtered.filter((c) => c.after.action === "allow")}
+        onRule={onRule}
+      />
+      <Changes
+        title="Newly denied"
+        changes={filtered.filter((c) => c.after.action === "deny")}
+        onRule={onRule}
+      />
     </div>
   );
 }
@@ -117,7 +186,7 @@ function DecisionLine({ side, decision, onRule }: DecisionProps) {
       <dd className="min-w-0 [overflow-wrap:anywhere]">
         {decidedBy === null ? (
           "default action"
-        ) : (
+        ) : onRule ? (
           <button
             type="button"
             className="link text-left"
@@ -126,6 +195,8 @@ function DecisionLine({ side, decision, onRule }: DecisionProps) {
           >
             <code>{decidedBy}</code>
           </button>
+        ) : (
+          <code>{decidedBy}</code>
         )}
         {description && <span className="ml-3 text-soft">{description}</span>}
       </dd>

@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
@@ -57,11 +57,13 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: ./deploy/init-secrets.sh
       - run: docker compose --progress plain build
+      - name: Scan runtime OS packages
+        run: ./deploy/scan-images.sh configguard-api:dev configguard-web:dev configguard-db:dev
       - run: docker compose up --detach --wait --wait-timeout 120
       - name: Migrations can run again
         run: docker compose run --rm migrate

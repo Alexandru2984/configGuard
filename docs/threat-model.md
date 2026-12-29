@@ -35,7 +35,7 @@
 | Request smuggling between nginx and the API | nginx builds its own requests; the API rejects ambiguous framing | contract tests |
 | Exposure of metrics or the database | Neither is routed or published | proxy tests, Compose file |
 | Compromise of a container | Not root, no capabilities, `no-new-privileges`, read-only file system, resource limits, separate networks, application role without DDL rights | staging inspection |
-| Compromised dependencies | Lock file, no install scripts, images and actions pinned by digest, Lean pinned by checksum; the engine has no dependencies besides Lean | CI |
+| Compromised dependencies | Lock file, no install scripts, base images and actions pinned by digest, Alpine security updates at build time, runtime OS vulnerability scan, Lean pinned by checksum; the engine has no dependencies besides Lean | CI |
 
 Storage admission allows eight concurrent requests, and a transaction lock serializes saved report
 capacity checks. Stored report values have a byte budget. The database omits error details that
@@ -44,9 +44,10 @@ may contain whole rows. Operational logs record generic server failures without 
 ## Accepted risks
 
 - **No accounts.** The service is open to everyone. Several clients together can keep all analysis
-  slots busy or fill the storage for reports, and others then get 503 until it ends. The damage stays
-  inside the resource limits of the containers. The remedy is access control or stricter rules at the
-  proxy.
+  slots busy or fill the storage for reports, and others then get 503 until it ends. The damage
+  is bounded by the CPU, memory, admission and report-value budgets. Database overhead and WAL still
+  require host disk monitoring. The remedy for distributed abuse is access control or stricter rules
+  at the proxy.
 - **Report links are bearer secrets.** Browser history and synchronization can contain them.
 - **Database backups can outlive reports.** The operator manages retention and removal of verified backups, including off-site copies.
 - **A young HTTP server.** `Std.Http` has had less review than nginx, which is the only thing that

@@ -56,6 +56,15 @@ tunnel already lead every name to the nginx of the host, so neither DNS nor the 
 
 To take it offline, remove the link and reload. Nothing else has to change.
 
+## Container security updates
+
+Base images stay pinned by digest. The web and PostgreSQL images apply available package security
+updates from their existing Alpine release at build time. The database and migration job use the
+same tagged PostgreSQL image and keep PostgreSQL 18.6. Rebuild the relevant images without the
+Docker build cache when refreshing package patches, then verify the stack before activation.
+CI scans all three runtime images for high and critical OS package vulnerabilities and fails when
+a vendor fix is available. Unfixed findings remain visible in the scanner output.
+
 ## Updating and rolling back
 
 `CONFIGGUARD_TAG` in `.env` names the images that run. Set it to the commit, so that the previous
@@ -93,8 +102,8 @@ never deletes earlier recovery points.
 - `docker compose logs api` has one JSON object per request with the identifier that clients see.
 - Metrics in Prometheus format are at `/metrics` of the API container and are not published:
   `curl "http://$(docker inspect configguard-api-1 --format '{{(index .NetworkSettings.Networks "configguard_app").IPAddress}}'):8080/metrics"`
-- Rebuild regularly to get security updates of the base images. Their digests are pinned in the
-  Dockerfiles and in `compose.yaml` and have to be raised by hand.
+- Rebuild regularly to refresh available package fixes. Review and update pinned base image digests
+  in the Dockerfiles when a new upstream image is available.
 - Changing a database password: delete the file in `deploy/secrets` and run `init-secrets.sh`, then
   `docker compose up --detach --force-recreate`. That applies a new `app_password`. PostgreSQL only reads `db_password` when it creates the
   volume, so that one must also be changed with `ALTER ROLE postgres PASSWORD`.

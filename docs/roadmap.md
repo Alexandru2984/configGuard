@@ -9,7 +9,7 @@ applicable, fixtures and acceptance tests before release.
 
 | Priority | Feature | Acceptance criteria |
 |---|---|---|
-| P0 | Supply-chain and container vulnerability assessment | Scan built images and dependency lockfiles for known CVEs; review applicability and pin verified remediation. |
+| P0 | Continuous dependency and image maintenance | Review unfixed package findings from CI, track vendor fixes, and refresh signed distribution packages on a regular release cadence. |
 | P0 | Abuse controls and operational visibility | Alert on sustained queue rejection and storage pressure, verify proxy identity and rate limits after upgrades, and exercise backup recovery without exposing policies. |
 | P1 | Guided policy and rule editor | Create and reorder rules, zones and requirements in a structured form; validate the resulting canonical policy with Lean. |
 | P1 | Policy regression suite | Save a set of allow/deny and comparison expectations locally; execute a suite via CLI and return a nonzero exit code for failed or inconclusive checks. |

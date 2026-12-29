@@ -64,6 +64,7 @@ const groups = {
 
 for (const [path, data, requests] of [
   ["/api/v1/analyses", policy, 16],
+  ["/api/v1/policies/validate", policy, 16],
   ["/api/v1/imports/iptables", rules, 21],
   ["/api/v1/imports/nftables", tables, 21],
   ["/api/v1/imports/aws-security-groups", groups, 21],
@@ -89,6 +90,19 @@ test("counts an IPv6 network as one client", async ({ request }) => {
       request.post("/api/v1/analyses", {
         data: policy,
         headers: { "X-Real-IP": `${network}:${group()}:${group()}:${group()}:${group()}` },
+      }),
+    ),
+  );
+  expect(responses.filter((r) => r.status() === 429).length).toBeGreaterThanOrEqual(4);
+});
+
+test("counts a compressed IPv6 network as one client", async ({ request }) => {
+  const network = `2001:db8:${1 + Math.floor(Math.random() * 0xfffe)}:0`;
+  const responses = await Promise.all(
+    Array.from({ length: 16 }, (_, i) =>
+      request.post("/api/v1/analyses", {
+        data: policy,
+        headers: { "X-Real-IP": `${network}::${i + 1}` },
       }),
     ),
   );

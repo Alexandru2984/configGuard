@@ -47,6 +47,8 @@ paths:
         "408": { description: The document did not arrive in time. The response has no content. }
         "413": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /imports/iptables:
     post:
       operationId: importIptables
@@ -180,10 +182,50 @@ paths:
         "422": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /reports:
+    parameters:
+      - $ref: "#/components/parameters/ReportId"
+    get:
+      operationId: getReport
+      summary: A saved analysis
+      responses:
+        "200":
+          description: The analysis.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Analysis" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+    delete:
+      operationId: deleteReport
+      summary: Delete a saved analysis
+      responses:
+        "204":
+          description: The analysis is gone.
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /reports/findings:
+    parameters:
+      - $ref: "#/components/parameters/ReportId"
+    get:
+      operationId: getReportFindings
+      summary: Only the findings of a saved analysis
+      responses:
+        "200":
+          description: The findings, most severe first.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Findings" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /analyses/{id}:
     parameters:
       - $ref: "#/components/parameters/Id"
     get:
+      deprecated: true
       operationId: getAnalysis
       summary: A saved analysis
       responses:
@@ -196,6 +238,7 @@ paths:
         "409": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
     delete:
+      deprecated: true
       operationId: deleteAnalysis
       summary: Delete a saved analysis
       responses:
@@ -208,6 +251,7 @@ paths:
     parameters:
       - $ref: "#/components/parameters/Id"
     get:
+      deprecated: true
       operationId: getFindings
       summary: Only the findings of a saved analysis
       responses:
@@ -221,6 +265,12 @@ paths:
         "503": { $ref: "#/components/responses/Error" }
 components:
   parameters:
+    ReportId:
+      name: X-Report-Id
+      in: header
+      required: true
+      description: Secret report identifier. Treat it as a password; avoid exposing it in URLs or logs.
+      schema: { type: string, pattern: "^[0-9a-f]{32}$" }
     Id:
       name: id
       in: path

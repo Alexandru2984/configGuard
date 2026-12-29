@@ -34,7 +34,8 @@ Variables in `.env`; see [`.env.example`](../.env.example). The API itself reads
 | `CONFIGGUARD_MAX_QUEUED` | 4 | Analyses that wait; further ones get 503 |
 | `CONFIGGUARD_STORAGE` | `false` | Whether reports can be saved |
 | `CONFIGGUARD_RETENTION_HOURS` | 24 | Lifetime of a saved report |
-| `CONFIGGUARD_MAX_STORED` | 2000 | Saved reports at the same time |
+| `CONFIGGUARD_MAX_STORED` | 2000 | Unexpired saved reports at the same time |
+| `CONFIGGUARD_MAX_STORED_BYTES` | 536870912 | Budget for stored report values, including expired reports before purge; database overhead and WAL are additional |
 | `PGHOST`, `PGUSER`, … | | [libpq variables](https://www.postgresql.org/docs/current/libpq-envars.html), only with storage |
 
 Invalid values stop the server at startup. With `CONFIGGUARD_STORAGE=false` the API does not use a

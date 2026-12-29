@@ -53,7 +53,12 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   let text: string;
   try {
-    response = await fetch(`/api/v1${path}`, { ...init, signal });
+    response = await fetch(`/api/v1${path}`, {
+      ...init,
+      signal,
+      cache: "no-store",
+      redirect: "error",
+    });
     text = await response.text();
   } catch (error) {
     if (init.signal?.aborted) throw error;
@@ -123,11 +128,11 @@ export function importRules(
 }
 
 export function getAnalysis(id: string, signal: AbortSignal): Promise<Analysis> {
-  return request(`/analyses/${id}`, { signal });
+  return request("/reports", { headers: { "X-Report-Id": id }, signal });
 }
 
 export function deleteAnalysis(id: string): Promise<void> {
-  return request(`/analyses/${id}`, { method: "DELETE" });
+  return request("/reports", { method: "DELETE", headers: { "X-Report-Id": id } });
 }
 
 export function getVersion(signal: AbortSignal): Promise<Version> {

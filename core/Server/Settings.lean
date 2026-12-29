@@ -18,6 +18,8 @@ structure Settings where
   retentionHours : Nat
   /-- Most unexpired reports kept at the same time, which bounds disk use. -/
   maxStored : Nat
+  /-- Budget for stored report values (including expired reports until they are purged). -/
+  maxStoredBytes : Nat
 deriving Repr
 
 namespace Settings
@@ -45,7 +47,8 @@ def load : IO Settings :=
     maxQueued := ← nat "CONFIGGUARD_MAX_QUEUED" 4 0 1000
     storage := ← flag "CONFIGGUARD_STORAGE" false
     retentionHours := ← nat "CONFIGGUARD_RETENTION_HOURS" 24 1 720
-    maxStored := ← nat "CONFIGGUARD_MAX_STORED" 2000 1 1000000 }
+    maxStored := ← nat "CONFIGGUARD_MAX_STORED" 2000 1 1000000
+    maxStoredBytes := ← nat "CONFIGGUARD_MAX_STORED_BYTES" 536870912 1 10737418240 }
 
 end Settings
 

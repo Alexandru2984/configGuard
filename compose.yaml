@@ -37,6 +37,7 @@ services:
       CONFIGGUARD_STORAGE: ${CONFIGGUARD_STORAGE:-true}
       CONFIGGUARD_RETENTION_HOURS: ${CONFIGGUARD_RETENTION_HOURS:-24}
       CONFIGGUARD_MAX_STORED: ${CONFIGGUARD_MAX_STORED:-2000}
+      CONFIGGUARD_MAX_STORED_BYTES: ${CONFIGGUARD_MAX_STORED_BYTES:-536870912}
       CONFIGGUARD_MAX_CONCURRENT: ${CONFIGGUARD_MAX_CONCURRENT:-2}
       CONFIGGUARD_MAX_QUEUED: ${CONFIGGUARD_MAX_QUEUED:-4}
       PGHOST: db
@@ -77,6 +78,8 @@ services:
     <<: *hardening
     image: *postgres
     user: postgres
+    # PostgreSQL error details can contain a whole row, including a bearer report identifier.
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_parameter_max_length_on_error=0"]
     environment:
       POSTGRES_DB: configguard
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password

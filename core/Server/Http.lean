@@ -50,8 +50,9 @@ instance : Std.Http.Server.Handler App where
     let requestId := ((← Store.newId).take 16).toString
     let method := toString request.line.method
     let contentType := (request.line.headers.get? (.mk "content-type")).map (·.value)
+    let reportId := (request.line.headers.get? (.mk "x-report-id")).map (·.value)
     let (route, response) ←
-      (Api.handle app requestId method (toString request.line.uri) contentType
+      (Api.handle app requestId method (toString request.line.uri) contentType reportId
         (readBody request.body) : Async _)
     app.metrics.countResponse route response.status
     -- Monitoring polls these two every few seconds.
@@ -62,7 +63,7 @@ instance : Std.Http.Server.Handler App where
         ("status", response.status), ("milliseconds", (← IO.monoMsNow) - start),
         ("responseBytes", responseBytes)]
     respond requestId response
-  onFailure _ error := Log.info "connection_failed" #[("reason", toString error)]
+  onFailure _ _ := Log.info "connection_failed"
 
 /-- Limits that match what the API needs; the reverse proxy keeps its connections open. -/
 def httpConfig : Std.Http.Config where

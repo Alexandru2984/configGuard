@@ -14,7 +14,7 @@ private def purgeLoop : Async Unit := do
       let task : AsyncTask Nat ← IO.asTask Store.purge (prio := .dedicated)
       let n ← await task
       if n > 0 then Log.info "purged" #[("reports", n)]
-    catch e => Log.error "purge_failed" #[("reason", toString e)]
+    catch _ => Log.error "purge_failed"
     sleep purgeInterval
 
 private def serve (settings : Settings) : Async Unit := do
@@ -22,6 +22,7 @@ private def serve (settings : Settings) : Async Unit := do
     | throw (.userError "CONFIGGUARD_HOST must be an IPv4 address")
   let app : App := {
     settings, gate := ← Gate.new settings.maxConcurrent settings.maxQueued
+    storagePending := ← IO.mkRef 0
     metrics := ← IO.mkRef {} }
   let server ← Std.Http.Server.serve (.v4 ⟨address, settings.port⟩) app httpConfig
   Log.info "started" #[

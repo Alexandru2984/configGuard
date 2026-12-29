@@ -16,9 +16,9 @@ Base path: `/api/v1`
 | `POST /analyses` | Analyze a policy |
 | `POST /analyses?store=true` | Analyze and save the report |
 | `POST /comparisons` | Find what two versions of a policy decide differently |
-| `GET /analyses/{id}` | Read a saved report |
-| `GET /analyses/{id}/findings` | Read only its findings |
-| `DELETE /analyses/{id}` | Delete a saved report |
+| `GET /reports` | Read a saved report with `X-Report-Id` |
+| `GET /reports/findings` | Read only its findings with `X-Report-Id` |
+| `DELETE /reports` | Delete a saved report with `X-Report-Id` |
 
 Except for imports and comparisons, the request body is the policy document itself, sent as `application/json`.
 
@@ -72,7 +72,10 @@ jq --slurp '{before: .[0], after: .[1]}' before.json after.json |
   the invariants, and the findings.
 - `200` from `POST /comparisons` does not mean that the versions are equivalent. They are if `changes` is
   empty and `complete` is `true`.
-- The identifier of a saved report is the only protection it has. Treat it like a password.
+- The identifier of a saved report is the only protection it has. Treat it like a password. Send it
+  in the `X-Report-Id` header on `/reports` endpoints. The legacy `/analyses/{id}` paths and creation
+  `Location` header remain available for existing API clients, but putting secrets in URLs increases
+  the risk of exposure through intermediary logs.
 - Responses are never cacheable. There are no CORS headers, so pages of other origins cannot use the
   API from a browser.
 
@@ -99,5 +102,5 @@ jq --slurp '{before: .[0], after: .[1]}' before.json after.json |
 | 500 | `internal_error` | Report it with the `requestId` |
 | 503 | `busy`, `storage_unavailable`, `storage_full`, `unavailable` | Try again later |
 
-Limits per client address in the supplied proxy configuration: 20 analyses and comparisons per
+Limits per client address in the supplied proxy configuration: 20 analyses, validations and comparisons per
 minute with bursts of 10, 30 imports per minute with bursts of 15, and 5 other requests per second with bursts of 20.

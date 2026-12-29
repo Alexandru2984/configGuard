@@ -333,6 +333,31 @@ describe.runIf(storage)("saved reports", () => {
     await expectError(await fetch(url, { method: "DELETE" }), 404, "analysis_not_found");
   });
 
+  it("reads and deletes reports using a secret header", async () => {
+    const created = await post("/analyses?store=true", policy);
+    expect(created.status).toBe(201);
+    const analysis = await created.json();
+    const url = `${base}/reports`;
+    const headers = { "X-Report-Id": analysis.id };
+    try {
+      await expectError(await fetch(url), 404, "analysis_not_found");
+      await expectError(
+        await fetch(url, { headers: { "X-Report-Id": "invalid" } }),
+        404,
+        "analysis_not_found",
+      );
+      expect(await (await fetch(url, { headers })).json()).toEqual(analysis);
+      expect(await (await fetch(`${url}/findings`, { headers })).json()).toEqual({
+        id: analysis.id,
+        findings: analysis.report.findings,
+      });
+      expect((await fetch(url, { headers, method: "DELETE" })).status).toBe(204);
+      await expectError(await fetch(url, { headers }), 404, "analysis_not_found");
+    } finally {
+      await fetch(url, { headers, method: "DELETE" });
+    }
+  });
+
   it("have unpredictable identifiers", async () => {
     const ids = await Promise.all(
       Array.from(

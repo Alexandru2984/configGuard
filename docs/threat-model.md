@@ -29,13 +29,17 @@
 | SQL injection | Parameters only; no SQL is built from input | contract tests |
 | Commands, requests or scans triggered by a policy | The engine is pure code. The API starts no processes and makes no connections except to its database, and its container has no route to the internet | architecture, network check in staging |
 | Guessing report links | 128 random bits from the operating system; unknown and expired reports look the same; rate limits | contract tests |
-| Leaking report links | The identifier is in the URL fragment, never in a page request; `Referrer-Policy: no-referrer`; not logged | browser tests, `deploy/check-logs.sh` |
+| Leaking report links | The identifier is in the URL fragment and sent to the API in a request header by the web client; legacy API paths still accept it in the URL; `Referrer-Policy: no-referrer`; not logged | browser tests, `deploy/check-logs.sh` |
 | Requests from other sites | No CORS; `application/json` required, which forces a preflight; no cookies or other ambient authority | contract tests |
 | Private data in logs | Only route templates, status and timing are logged | `deploy/check-logs.sh` |
 | Request smuggling between nginx and the API | nginx builds its own requests; the API rejects ambiguous framing | contract tests |
 | Exposure of metrics or the database | Neither is routed or published | proxy tests, Compose file |
 | Compromise of a container | Not root, no capabilities, `no-new-privileges`, read-only file system, resource limits, separate networks, application role without DDL rights | staging inspection |
 | Compromised dependencies | Lock file, no install scripts, images and actions pinned by digest, Lean pinned by checksum; the engine has no dependencies besides Lean | CI |
+
+Storage admission allows eight concurrent requests, and a transaction lock serializes saved report
+capacity checks. Stored report values have a byte budget. The database omits error details that
+may contain whole rows. Operational logs record generic server failures without exception text.
 
 ## Accepted risks
 

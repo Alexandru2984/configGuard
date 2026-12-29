@@ -83,9 +83,12 @@ services:
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
     healthcheck:
       test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "configguard"]
-      interval: 5s
+      # Every 2 s while the container starts, then every 30 s.
+      interval: 30s
       timeout: 3s
-      retries: 12
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     volumes: ["db-data:/var/lib/postgresql"]
     secrets: [db_password]
     networks: [data]

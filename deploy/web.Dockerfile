@@ -13,4 +13,4 @@ COPY deploy/api-proxy.conf /etc/nginx/api-proxy.conf
 COPY --from=build /src/web/dist /usr/share/nginx/html
 # The entrypoint of the base image edits configuration files, which a read-only container forbids.
 ENTRYPOINT ["nginx", "-g", "daemon off;"]
-HEALTHCHECK --interval=15s --timeout=3s --start-period=10s --start-interval=1s --retries=3 CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --start-interval=1s --retries=3 CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]

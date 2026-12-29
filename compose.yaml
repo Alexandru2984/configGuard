@@ -79,7 +79,7 @@ services:
     image: *postgres
     user: postgres
     # PostgreSQL error details can contain a whole row, including a bearer report identifier.
-    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_parameter_max_length_on_error=0"]
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_parameter_max_length_on_error=0", "-c", "log_min_error_statement=panic"]
     environment:
       POSTGRES_DB: configguard
       POSTGRES_PASSWORD_FILE: /run/secrets/db_password

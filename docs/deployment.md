@@ -77,12 +77,14 @@ migration.
 ```sh
 ./deploy/backup.sh                         # prints the path of the dump
 ./deploy/restore.sh backups/FILE.dump      # stops the API and replaces the data in one transaction
-./deploy/test-restore.sh                   # full cycle; for staging, because it replaces the data
+COMPOSE_PROJECT_NAME=configguard-test CONFIGGUARD_HTTP_PORT=18891 ./deploy/test-restore.sh
+                                             # requires a running disposable project on that port
 ```
 
 Reports live for a day and can be created again from the policy, so losing them is an inconvenience.
-Backups matter most before migrations. They contain reports, are readable for their owner only and
-are deleted by the next backup after two days (`BACKUP_DAYS`).
+Backups matter most before migrations. They are readable for their owner only and may contain expired
+reports, so the operator must enforce the configured recovery and retention policy. The backup script
+never deletes earlier recovery points.
 
 ## Operation
 

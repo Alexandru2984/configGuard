@@ -23,7 +23,7 @@
 | Large, deep or malformed documents | Limits on bytes, nesting, keys, list sizes and boxes; rejected before analysis | `core/Tests/Decoding.lean`, `Limits.lean`, contract tests |
 | Policies built to be expensive, alone or in a comparison | Work limit in the engine; limited concurrency and queue; container CPU and memory limits | `Limits.lean`, `Comparison.lean`, load test in `web/api-tests` |
 | Hostile iptables, nftables or AWS text | Read as text by the engine, never passed to a shell or to these tools, and AWS is never contacted; limits on size, visited rules, set entries and call depth; own rate limit | `core/Tests/Iptables.lean`, `Nftables.lean`, `SecurityGroups.lean`, proxy tests, `deploy/check-logs.sh` |
-| Floods and slow clients | nginx rate and connection limits per IPv4 address or IPv6 /64 network; header, body and write timeouts | proxy tests, contract tests |
+| Floods and slow clients | nginx trusts forwarded addresses from the Docker gateway only; rate and connection limits per IPv4 address or IPv6 /64 network; header, body and write timeouts | proxy tests, contract tests |
 | Wrong conclusions from exhausted analyses and comparisons | Separate "inconclusive" outcome, required by the theorems | proofs, `Limits.lean`, `Comparison.lean` |
 | Script injection through names in a policy | React escapes text; no HTML is built from data; strict content security policy without `unsafe-inline` | component and browser tests |
 | SQL injection | Parameters only; no SQL is built from input | contract tests |
@@ -48,8 +48,7 @@ may contain whole rows. Operational logs record generic server failures without 
   inside the resource limits of the containers. The remedy is access control or stricter rules at the
   proxy.
 - **Report links are bearer secrets.** Browser history and synchronization can contain them.
-- **Database backups can outlive reports.** `deploy/backup.sh` removes backups after two days, but
-  copies made elsewhere are the operator's responsibility.
+- **Database backups can outlive reports.** The operator manages retention and removal of verified backups, including off-site copies.
 - **A young HTTP server.** `Std.Http` has had less review than nginx, which is the only thing that
   should connect to it.
 - **C code in the API process.** `core/native/pg.c` and `libpq` are memory-unsafe. Their input is

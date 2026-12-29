@@ -1,7 +1,7 @@
 /**
  * Checks a running server against `api/openapi.yaml`.
  *
- * CONFIGGUARD_URL is the server, by default http://127.0.0.1:8080. Set CONFIGGUARD_STORAGE=true when
+ * CONFIGGUARD_URL is the explicitly selected test server. Set CONFIGGUARD_STORAGE=true when
  * it saves reports; otherwise the tests expect that saving is refused.
  */
 import { readFileSync } from "node:fs";
@@ -11,7 +11,9 @@ import addFormats from "ajv-formats";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-const base = `${process.env.CONFIGGUARD_URL ?? "http://127.0.0.1:8080"}/api/v1`;
+const target = process.env.CONFIGGUARD_URL;
+if (!target) throw new Error("Set CONFIGGUARD_URL to an isolated API test instance.");
+const base = `${target}/api/v1`;
 const storage = process.env.CONFIGGUARD_STORAGE === "true";
 const root = new URL("../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");

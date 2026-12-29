@@ -29,7 +29,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
-      - run: npm audit --audit-level=high
+      - run: npm audit --audit-level=moderate
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
@@ -46,6 +46,9 @@ jobs:
 
   # Building the API image compiles the proofs, audits the axioms and runs the engine tests.
   stack:
+    env:
+      COMPOSE_PROJECT_NAME: configguard-ci
+      CONFIGGUARD_HTTP_PORT: 18890
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -68,18 +71,22 @@ jobs:
       - name: API contract, with and without storage
         working-directory: web
         run: |
-          address() { docker inspect configguard-api-1 --format '{{(index .NetworkSettings.Networks "configguard_app").IPAddress}}'; }
+          address() { docker inspect configguard-ci-api-1 --format '{{(index .NetworkSettings.Networks "configguard-ci_app").IPAddress}}'; }
           CONFIGGUARD_STORAGE=true CONFIGGUARD_URL="http://$(address):8080" npm run test:api
+          CONFIGGUARD_MAX_STORED=2 docker compose up --detach --wait api
+          CONFIGGUARD_TEST_STORAGE_LIMIT=2 CONFIGGUARD_URL="http://$(address):8080" npm run test:api -- storage-limit.test.ts
+          CONFIGGUARD_MAX_STORED_BYTES=1 docker compose up --detach --wait api
+          CONFIGGUARD_TEST_STORAGE_BYTES=1 CONFIGGUARD_URL="http://$(address):8080" npm run test:api -- storage-limit.test.ts
           CONFIGGUARD_STORAGE=false docker compose up --detach --wait api
           CONFIGGUARD_STORAGE=false CONFIGGUARD_URL="http://$(address):8080" npm run test:api
           docker compose up --detach --wait
       - name: Browser and proxy tests
         working-directory: web
-        run: npm run test:e2e
+        run: CONFIGGUARD_URL="http://127.0.0.1:$CONFIGGUARD_HTTP_PORT" npm run test:e2e
       - name: Logs contain no addresses, links or policies
         run: ./deploy/check-logs.sh
       - name: Backup and restore
         run: ./deploy/test-restore.sh
-      - name: Logs
+      - name: Service status
         if: failure()
-        run: docker compose logs --tail 100
+        run: docker compose ps

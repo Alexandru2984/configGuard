@@ -127,3 +127,19 @@ test("rejects large bodies in the format of the API", async ({ request }) => {
   expect(response.status()).toBe(413);
   expect(await response.json()).toMatchObject({ error: { code: "document_too_large" } });
 });
+
+test("serves indexable pages and keeps saved report pages out of search", async ({ request }) => {
+  const home = await request.get("/");
+  expect(await home.text()).toContain("Understand your firewall before deploying changes");
+  const docs = await request.get("/docs");
+  expect(await docs.text()).toContain('rel="canonical" href="https://config.micutu.com/docs"');
+  const report = await request.get("/report");
+  expect(await report.text()).toContain('name="robots" content="noindex, nofollow"');
+  const sitemap = await (await request.get("/sitemap.xml")).text();
+  expect(sitemap).toContain("https://config.micutu.com/analyze");
+  expect(sitemap).not.toContain("/report");
+  expect((await request.get("/unknown-configguard-page")).status()).toBe(404);
+  const redirect = await request.get("/analyze/?sample=blank", { maxRedirects: 0 });
+  expect(redirect.status()).toBe(308);
+  expect(redirect.headers().location).toBe("/analyze?sample=blank");
+});

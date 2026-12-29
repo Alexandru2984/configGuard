@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { Link, Route, Switch, useLocation } from "wouter";
 import { Layout } from "./components/Layout";
+import { metadata, SITE_URL } from "./lib/routes";
 import { Docs } from "./pages/Docs";
 import { Home } from "./pages/Home";
 import { Privacy } from "./pages/Privacy";
@@ -10,19 +11,22 @@ import { SavedReport } from "./pages/SavedReport";
 const Analyze = lazy(() => import("./pages/Analyze"));
 const Compare = lazy(() => import("./pages/Compare"));
 
-const titles: Record<string, string> = {
-  "/": "ConfigGuard",
-  "/analyze": "Analyze a policy · ConfigGuard",
-  "/compare": "Compare two versions · ConfigGuard",
-  "/report": "Saved report · ConfigGuard",
-  "/docs": "Documentation · ConfigGuard",
-  "/privacy": "Privacy · ConfigGuard",
-};
-
 export function App() {
   const [path] = useLocation();
   useEffect(() => {
-    document.title = titles[path] ?? "Page not found · ConfigGuard";
+    const page = metadata(path);
+    document.title = page.title;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", page.description);
+    document
+      .querySelector('meta[name="robots"]')
+      ?.setAttribute("content", page.indexable ? "index, follow" : "noindex, nofollow");
+    const existing = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (page.indexable) {
+      const canonical = existing ?? document.createElement("link");
+      canonical.rel = "canonical";
+      canonical.href = `${SITE_URL}${path}`;
+      if (!existing) document.head.append(canonical);
+    } else existing?.remove();
     window.scrollTo(0, 0);
   }, [path]);
   return (

@@ -261,7 +261,7 @@ test("shows hostile text as text", async ({ page }) => {
   await analyze(page);
   const rules = page.getByRole("list", { name: "Rules in evaluation order" });
   await expect(rules.getByText(html)).toBeVisible();
-  await expect(page).toHaveTitle("Analyze a policy · ConfigGuard");
+  await expect(page).toHaveTitle("Analyze firewall rules | ConfigGuard");
 });
 
 test("compares two versions and leads to the rules of each", async ({ page }) => {

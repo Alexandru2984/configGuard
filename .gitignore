@@ -5,6 +5,7 @@ core/build/
 # Node / frontend
 node_modules/
 web/dist/
+web/.prerender/
 web/coverage/
 web/playwright-report/
 web/test-results/

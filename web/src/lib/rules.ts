@@ -8,6 +8,9 @@ const signs: [RuleFormat, RegExp][] = [
     /^(?:#!\S*\/nft\b|flush ruleset|\s*table (?:(?:inet|ip6?|arp|bridge|netdev) )?\S+ \{)/m,
   ],
   ["aws-security-groups", /^\s*\{\s*"SecurityGroups"\s*:/],
+  ["ufw", /^Status:\s*(?:active|inactive)\s*$/m],
+  ["firewalld", /^\s*target:\s*\S+/m],
+  ["azure-nsg", /"(?:defaultSecurityRules|securityRules)"\s*:/],
 ];
 
 /** The part of a document that is enough to recognize its format. */
@@ -27,7 +30,8 @@ const awsDirections = new Map([
 /** The chain, hook or direction that stands for the same traffic in another format. */
 export function chainIn(format: RuleFormat, chain: string): string {
   const name = chain.toLowerCase();
-  if (format === "aws-security-groups") return awsDirections.get(name) ?? name;
+  if (format === "aws-security-groups" || format === "azure-nsg")
+    return awsDirections.get(name) ?? name;
   const hook = [...awsDirections].find(([, direction]) => direction === name)?.[0] ?? name;
   return format === "iptables" ? hook.toUpperCase() : hook;
 }

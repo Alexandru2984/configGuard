@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "name": "VPN gateway and management",
+  "description": "Illustrative IPv4 policy. Replace example addresses and review the actual firewall scope before use.",
+  "defaultAction": "deny",
+  "zones": [
+    {
+      "name": "external",
+      "trust": "untrusted",
+      "addresses": "203.0.113.0/24"
+    },
+    {
+      "name": "vpn",
+      "trust": "trusted",
+      "addresses": "10.30.0.0/24"
+    },
+    {
+      "name": "gateway",
+      "trust": "restricted",
+      "addresses": "10.30.1.10"
+    }
+  ],
+  "rules": [
+    {
+      "id": "public-vpn",
+      "action": "allow",
+      "protocol": "udp",
+      "source": "zone:external",
+      "destination": "zone:gateway",
+      "destinationPorts": 51820
+    },
+    {
+      "id": "vpn-ssh",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:vpn",
+      "destination": "zone:gateway",
+      "destinationPorts": 22
+    }
+  ],
+  "invariants": [
+    {
+      "id": "no-public-ssh",
+      "expect": "deny",
+      "protocol": "tcp",
+      "source": "zone:external",
+      "destination": "zone:gateway",
+      "destinationPorts": 22
+    },
+    {
+      "id": "public-vpn-access",
+      "expect": "allow",
+      "protocol": "udp",
+      "source": "zone:external",
+      "destination": "zone:gateway",
+      "destinationPorts": 51820
+    }
+  ],
+  "queries": [
+    {
+      "id": "inspect-no-public-ssh",
+      "protocol": "tcp",
+      "source": "zone:external",
+      "destination": "zone:gateway",
+      "destinationPorts": 22
+    }
+  ]
+}

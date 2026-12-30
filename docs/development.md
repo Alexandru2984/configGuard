@@ -52,6 +52,8 @@ npm run lint && npm run typecheck && npm test && npm run build
 | Components and helpers | `npm test` in `web` | |
 | API contract, abuse, load | `npm run test:api` in `web` | explicit `CONFIGGUARD_URL` for a test API, and `CONFIGGUARD_STORAGE=true` if it saves reports |
 | Browser, accessibility, proxy | `npm run test:e2e` in `web` | explicit `CONFIGGUARD_URL` for a disposable web stack; `npx playwright install --only-shell chromium` |
+| Regression gate | `docker build --target cli -f deploy/api.Dockerfile -t configguard-policy-check .` then `deploy/check-suite-ci.sh fixtures/suites/vps.json` | Runs without network after building |
+| Private offline workspace | `docker compose --env-file /dev/null -f compose.offline.yaml up -d --wait --no-build --pull never` | Matching API/web images, separate project and loopback port |
 | Runtime OS vulnerabilities | `deploy/scan-images.sh IMAGE [IMAGE ...]` | explicitly built local image tags, scanner database access; fails on high/critical findings with vendor fixes |
 | Log privacy | `deploy/check-logs.sh` | explicit `COMPOSE_PROJECT_NAME` for the test stack, after browser tests |
 | Backup and restore | `deploy/test-restore.sh` | disposable Compose project with explicit `COMPOSE_PROJECT_NAME` and `CONFIGGUARD_HTTP_PORT`; replaces test data |

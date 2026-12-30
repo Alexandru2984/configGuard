@@ -49,6 +49,7 @@ const plain = (value: string) => ({ value, label: value });
 export function ImportChoice({ imported, onChange }: Props) {
   const { format, family, families, chain } = imported;
   const isAws = format === "aws-security-groups";
+  const isLinux = format === "iptables" || format === "nftables";
   return (
     <fieldset className="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
       <legend className="sr-only">What to analyze</legend>
@@ -59,14 +60,27 @@ export function ImportChoice({ imported, onChange }: Props) {
           options={families.map((f) => ({ value: f, label: familyLabel[f] }))}
           onSelect={(value) => {
             const next = value as Family;
-            onChange(isAws ? { family: next, chain, groups: imported.groups } : { family: next });
+            onChange(
+              isAws
+                ? { family: next, chain, groups: imported.groups }
+                : isLinux
+                  ? { family: next }
+                  : { family: next, chain },
+            );
           }}
         />
       )}
       {isAws ? (
         <GroupChoice imported={imported} onChange={onChange} />
-      ) : (
+      ) : isLinux ? (
         <InterfaceChoice imported={imported} onChange={onChange} />
+      ) : (
+        <Choice
+          label="New connections"
+          value={chain}
+          options={imported.chains.map(plain)}
+          onSelect={(value) => onChange({ family, chain: value })}
+        />
       )}
     </fieldset>
   );

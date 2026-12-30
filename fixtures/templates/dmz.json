@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "name": "DMZ and internal network",
+  "description": "Illustrative IPv4 policy. Replace example addresses and review the actual firewall scope before use.",
+  "defaultAction": "deny",
+  "zones": [
+    {
+      "name": "external",
+      "trust": "untrusted",
+      "addresses": "203.0.113.0/24"
+    },
+    {
+      "name": "dmz",
+      "trust": "restricted",
+      "addresses": "10.10.1.0/24"
+    },
+    {
+      "name": "internal",
+      "trust": "trusted",
+      "addresses": "10.10.2.0/24"
+    }
+  ],
+  "rules": [
+    {
+      "id": "public-dmz",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:external",
+      "destination": "zone:dmz",
+      "destinationPorts": 443
+    },
+    {
+      "id": "dmz-to-internal",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:dmz",
+      "destination": "zone:internal",
+      "destinationPorts": 443
+    }
+  ],
+  "invariants": [
+    {
+      "id": "external-isolation",
+      "expect": "deny",
+      "protocol": "any",
+      "source": "zone:external",
+      "destination": "zone:internal"
+    },
+    {
+      "id": "public-https",
+      "expect": "allow",
+      "protocol": "tcp",
+      "source": "zone:external",
+      "destination": "zone:dmz",
+      "destinationPorts": 443
+    }
+  ],
+  "queries": [
+    {
+      "id": "inspect-external-isolation",
+      "protocol": "any",
+      "source": "zone:external",
+      "destination": "zone:internal"
+    }
+  ]
+}

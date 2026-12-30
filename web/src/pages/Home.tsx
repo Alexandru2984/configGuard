@@ -45,7 +45,7 @@ export function Home() {
           <p className="mt-4 max-w-lg leading-relaxed text-soft">
             Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, of{" "}
             <code>nft list ruleset</code> or of <code>aws ec2 describe-security-groups</code>, or
-            describe a policy yourself.
+            describe a policy yourself. UFW, firewalld and Azure NSG exports are supported too.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link
@@ -76,8 +76,8 @@ export function Home() {
         <Workflow title="Compare a change" href="/compare?sample=three-tier">
           See newly allowed or denied traffic, including changes that depend on conditional rules.
         </Workflow>
-        <Workflow title="Define requirements" href="/docs">
-          Describe isolation and availability requirements for IPv4 and IPv6 policies.
+        <Workflow title="Build and test policies" href="/studio">
+          Edit zones and rules, explore network topology, save versions and run regression tests.
         </Workflow>
       </section>
 

@@ -160,6 +160,15 @@ private def createComparison (app : App) (body : ByteArray) : Handler Response :
   app.metrics.countAnalysis ((← IO.monoMsNow) - start) complete
   return { status := 200, body := some report }
 
+private def createSuite (app : App) (body : ByteArray) : Handler Response := do
+  let start ← IO.monoMsNow
+  let result ← admitted app fun () => (Suite.read body).map fun suite =>
+    let result := Suite.run suite
+    (result.body.render, result.complete)
+  let (text, complete) ← accept "invalid_suite" "The regression suite is invalid." result
+  app.metrics.countAnalysis ((← IO.monoMsNow) - start) complete
+  return { status := 200, body := some text }
+
 private def importRules (app : App) (read : Import.Reader) (body : ByteArray) : Handler Response := do
   let decoded ← admitted app fun () =>
     readStrings ["text", "family", "chain", "inInterface", "outInterface", "groups"] ["text"] ["groups"] body
@@ -196,7 +205,7 @@ private def deleteAnalysis (app : App) (id : String) : Handler Response := do
 
 private def metrics (app : App) : Handler Response := do
   return {
-    status := 200, body := some (← app.metrics.render (← app.gate.load))
+    status := 200, body := some (← app.metrics.render app.settings (← app.gate.load))
     contentType := "text/plain; version=0.0.4" }
 
 /-- The endpoints. Those that need the request body get it only once the route is known. -/
@@ -235,6 +244,17 @@ private def route (app : App) (path query : String) (reportId : Option String) :
   | ["api", "v1", "imports", "aws-security-groups"] => some {
       name := "/api/v1/imports/aws-security-groups"
       methods := [("POST", .document (importRules app @SecurityGroups.read))] }
+  | ["api", "v1", "imports", "ufw"] => some {
+      name := "/api/v1/imports/ufw"
+      methods := [("POST", .document (importRules app @OtherFirewalls.ufw))] }
+  | ["api", "v1", "imports", "firewalld"] => some {
+      name := "/api/v1/imports/firewalld"
+      methods := [("POST", .document (importRules app @OtherFirewalls.firewalld))] }
+  | ["api", "v1", "imports", "azure-nsg"] => some {
+      name := "/api/v1/imports/azure-nsg"
+      methods := [("POST", .document (importRules app @OtherFirewalls.azureNsg))] }
+  | ["api", "v1", "suites"] => some {
+      name := "/api/v1/suites", methods := [("POST", .document (createSuite app) Limits.comparisonBytes)] }
   | ["api", "v1", "comparisons"] => some {
       name := "/api/v1/comparisons"
       methods := [("POST", .document (createComparison app) Limits.comparisonBytes)] }

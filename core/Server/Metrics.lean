@@ -1,3 +1,5 @@
+import Server.Settings
+
 /-!
 # Metrics
 
@@ -15,6 +17,7 @@ structure Counters where
   incomplete : Nat := 0
   rejected : Nat := 0
   storageErrors : Nat := 0
+  storageUsage : Option (Nat × Nat) := none
 
 abbrev Metrics := IO.Ref Counters
 
@@ -47,7 +50,7 @@ private def residentMemory : IO Nat := do
     return ((fields[1]?.bind String.toNat?).getD 0) * 4096
   catch _ => return 0
 
-def render (m : Metrics) (load : Nat) : IO String := do
+def render (m : Metrics) (settings : Settings) (load : Nat) : IO String := do
   let c ← m.get
   let simple := [
     ("configguard_analyses_total", "counter", c.analyses),
@@ -57,7 +60,16 @@ def render (m : Metrics) (load : Nat) : IO String := do
     ("configguard_analyses_rejected_total", "counter", c.rejected),
     ("configguard_storage_errors_total", "counter", c.storageErrors),
     ("configguard_analyses_pending", "gauge", load),
+    ("configguard_analysis_capacity", "gauge", settings.maxConcurrent + settings.maxQueued),
+    ("configguard_storage_enabled", "gauge", if settings.storage then 1 else 0),
+    ("configguard_storage_usage_available", "gauge", if c.storageUsage.isSome then 1 else 0),
+    ("configguard_storage_report_limit", "gauge", settings.maxStored),
+    ("configguard_storage_byte_limit", "gauge", settings.maxStoredBytes),
     ("process_resident_memory_bytes", "gauge", ← residentMemory)]
+  let simple := match c.storageUsage with
+    | none => simple
+    | some (count, bytes) => simple ++ [("configguard_storage_reports", "gauge", count),
+        ("configguard_storage_bytes", "gauge", bytes)]
   let lines := simple.map fun (name, type, value) => s!"# TYPE {name} {type}\n{name} {value}\n"
   let responses := c.responses.map fun ((route, status), n) =>
     s!"configguard_http_responses_total\{route=\"{route}\",status=\"{status}\"} {n}\n"

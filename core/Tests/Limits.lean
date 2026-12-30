@@ -98,6 +98,8 @@ def limits : TestM Unit := do
     (r.inconclusive.contains "default action coverage")
   check "exhausted default coverage is not a confirmed finding"
     (!r.findings.any (·.code == "default_allow"))
+  let suite := Suite.run { policy := p, checks := [] }
+  check "an exhausted suite cannot pass" (!suite.complete && !suite.passed)
   for levels in [6, 8, 9, 10, 15] do measureImport s!"doubling {levels}" (doubling levels) 20000
   measureImport "returns" ("\n".intercalate (["*filter", ":INPUT DROP", ":r -", "-A INPUT -j r"] ++
     (List.range 2500).map (fun i =>

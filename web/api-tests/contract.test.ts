@@ -481,3 +481,41 @@ describe.concurrent("under attack", () => {
     expect(slowest).toBeLessThan(1500);
   });
 });
+
+describe("workbench", () => {
+  it.each([
+    ["ufw", "ufw/status.txt", 2],
+    ["firewalld", "firewalld/public.txt", 4],
+    ["azure-nsg", "azure/nsg.json", 5],
+  ] as const)("imports %s and analyzes the canonical policy", async (format, file, count) => {
+    const response = await post(
+      `/imports/${format}`,
+      JSON.stringify({ text: read(`fixtures/${file}`) }),
+    );
+    expect(response.status).toBe(200);
+    const imported = await response.json();
+    matches("ImportedPolicy", imported);
+    expect(imported.format).toBe(format);
+    expect(imported.policy.partial).toBe(true);
+    expect(imported.policy.rules).toHaveLength(count);
+    const analysis = await post("/analyses", JSON.stringify(imported.policy));
+    expect(analysis.status).toBe(200);
+    matches("Analysis", await analysis.json());
+  });
+
+  it("runs a suite, fails unexpected decisions and rejects unknown queries", async () => {
+    const suite = JSON.parse(read("fixtures/suites/vps.json"));
+    matches("TestSuite", suite);
+    const good = await post("/suites", JSON.stringify(suite));
+    expect(good.status).toBe(200);
+    const result = await good.json();
+    matches("SuiteResult", result);
+    expect(result).toMatchObject({ passed: true, complete: true, comparison: null });
+    suite.checks[0].expect = "allowed";
+    const failed = await post("/suites", JSON.stringify(suite));
+    expect(failed.status).toBe(200);
+    expect(await failed.json()).toMatchObject({ passed: false, complete: true });
+    suite.checks[0].id = "missing";
+    await expectError(await post("/suites", JSON.stringify(suite)), 422, "invalid_suite");
+  });
+});

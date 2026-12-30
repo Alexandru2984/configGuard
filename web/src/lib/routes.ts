@@ -10,13 +10,19 @@ const pages: Record<string, PageMetadata> = {
   "/": {
     title: "ConfigGuard — Firewall policy analyzer",
     description:
-      "Analyze iptables, nftables and AWS security groups with a formally verified Lean 4 engine. Explore traffic, detect shadowed rules and compare firewall changes.",
+      "Analyze iptables, nftables, UFW, firewalld, AWS security groups and Azure NSGs with Lean 4. Explore reachability, detect shadowed rules and test firewall changes.",
     indexable: true,
   },
   "/analyze": {
     title: "Analyze firewall rules | ConfigGuard",
     description:
       "Find unreachable and redundant firewall rules, isolation violations and exposed services. Explore IPv4 and IPv6 traffic and verify rule cleanup.",
+    indexable: true,
+  },
+  "/studio": {
+    title: "Visual firewall policy editor | ConfigGuard",
+    description:
+      "Build firewall policies, visualize zone reachability, compare local versions and run regression suites with the Lean engine.",
     indexable: true,
   },
   "/compare": {
@@ -29,6 +35,12 @@ const pages: Record<string, PageMetadata> = {
     title: "Firewall policy documentation | ConfigGuard",
     description:
       "Learn ConfigGuard policy syntax, address families, invariants, queries, rule evaluation and the limits of formal verification.",
+    indexable: true,
+  },
+  "/offline": {
+    title: "Offline firewall policy analysis | ConfigGuard",
+    description:
+      "Run the native Lean policy engine and visual studio on your own computer without internet access.",
     indexable: true,
   },
   "/privacy": {

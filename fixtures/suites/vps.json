@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "policy": {
+    "schemaVersion": 1,
+    "name": "VPS with restricted SSH",
+    "description": "Illustrative IPv4 policy. Replace example addresses and review the actual firewall scope before use.",
+    "defaultAction": "deny",
+    "zones": [
+      {
+        "name": "external",
+        "trust": "untrusted",
+        "addresses": "203.0.113.0/24"
+      },
+      {
+        "name": "admin",
+        "trust": "trusted",
+        "addresses": "198.51.100.10/32"
+      },
+      {
+        "name": "server",
+        "trust": "restricted",
+        "addresses": "10.10.0.10"
+      }
+    ],
+    "rules": [
+      {
+        "id": "public-web",
+        "action": "allow",
+        "protocol": "tcp",
+        "source": "zone:external",
+        "destination": "zone:server",
+        "destinationPorts": [
+          80,
+          443
+        ]
+      },
+      {
+        "id": "admin-ssh",
+        "action": "allow",
+        "protocol": "tcp",
+        "source": "zone:admin",
+        "destination": "zone:server",
+        "destinationPorts": 22
+      }
+    ],
+    "invariants": [
+      {
+        "id": "no-external-ssh",
+        "expect": "deny",
+        "protocol": "tcp",
+        "source": "zone:external",
+        "destination": "zone:server",
+        "destinationPorts": 22
+      },
+      {
+        "id": "allow-admin-ssh",
+        "expect": "allow",
+        "protocol": "tcp",
+        "source": "zone:admin",
+        "destination": "zone:server",
+        "destinationPorts": 22
+      }
+    ],
+    "queries": [
+      {
+        "id": "inspect-no-external-ssh",
+        "protocol": "tcp",
+        "source": "zone:external",
+        "destination": "zone:server",
+        "destinationPorts": 22
+      }
+    ]
+  },
+  "checks": [
+    {
+      "id": "inspect-no-external-ssh",
+      "expect": "denied"
+    }
+  ]
+}

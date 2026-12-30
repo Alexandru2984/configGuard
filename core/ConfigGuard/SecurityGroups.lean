@@ -38,48 +38,6 @@ theorem allowing_iff (w : World) (rules : List Permission) (p : Packet) :
 
 /-! ## Positions in the text -/
 
-/-- The line of every string in a valid JSON text. -/
-private def stringLines (text : String) : Array Nat := Id.run do
-  let mut out := #[]
-  let mut line := 1
-  let mut inside := false
-  let mut escaped := false
-  for c in text.toList do
-    if inside then
-      if escaped then escaped := false
-      else if c == '\\' then escaped := true
-      else if c == '"' then inside := false
-    else if c == '"' then
-      out := out.push line
-      inside := true
-    else if c == '\n' then line := line + 1
-  return out
-
-/-- The fields that tell objects apart for a reader. -/
-private def anchors : List String := ["CidrIp", "CidrIpv6", "PrefixListId", "GroupId", "IpProtocol"]
-
-/--
-Adds to every object the line of its most telling field, as a field without a name in front of the others.
-The state counts the strings so far.
--/
-private partial def located (lines : Array Nat) : Json → StateM Nat Json
-  | .str s => do modify (· + 1); return .str s
-  | .arr items => return .arr (← items.mapM (located lines))
-  | .obj fields => do
-    let mut line := lines.getD (← get) 0
-    let mut out := #[]
-    for (key, value) in fields do
-      if anchors.contains key then line := lines.getD (← get) line
-      modify (· + 1)
-      out := out.push (key, ← located lines value)
-    return .obj (#[("", .num line)] ++ out)
-  | j => return j
-
-private def lineOf (j : Json) : Nat :=
-  match j.field? "" with
-  | some (.num n) => n.toNat
-  | _ => 0
-
 /-! ## Fields -/
 
 private abbrev Read := Except Issue
@@ -230,7 +188,7 @@ private def hasRules (key : String) (group : Json) : Bool :=
 def read (text : String) (selection : Selection := {}) : Except (Array Issue) Imported := do
   let document ← readJson text.toUTF8
   Except.mapError (#[·]) do
-    let document := ((located (stringLines text) document).run 0).1
+    let document := ((located ["CidrIp", "CidrIpv6", "PrefixListId", "GroupId", "IpProtocol"] (stringLines text) document).run 0).1
     let all ← readGroups document
     let groups := all.map (·.1)
     let family := selection.family.getD .ipv4

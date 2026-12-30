@@ -24,6 +24,11 @@ RUN grep -qx "leanprover/lean4:v${LEAN_VERSION}" lean-toolchain \
     && lake build configguard-server \
     && strip .lake/build/bin/configguard-server
 
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS cli
+COPY --from=build /src/core/.lake/build/bin/configguard /usr/local/bin/configguard
+USER 10001:10001
+ENTRYPOINT ["/usr/local/bin/configguard"]
+
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libpq5 \

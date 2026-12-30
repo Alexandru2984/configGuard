@@ -125,6 +125,75 @@ paths:
         "422": { $ref: "#/components/responses/Error" }
         "429": { $ref: "#/components/responses/Error" }
         "503": { $ref: "#/components/responses/Error" }
+  /imports/ufw:
+    post:
+      operationId: importUfw
+      summary: Turn ufw rules into a policy
+      description: Reads active English UFW status verbose output. Models user rules and declared default for one direction.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FirewallRules" }
+      responses:
+        "200":
+          description: The policy, with the choices that were made and the ones that are possible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportedPolicy" }
+        "400": { $ref: "#/components/responses/Error" }
+        "408": { description: The document did not arrive in time. The response has no content. }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /imports/firewalld:
+    post:
+      operationId: importFirewalld
+      summary: Turn firewalld rules into a policy
+      description: Reads a single firewalld zone export. Models zone ingress; named services remain conditional.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FirewallRules" }
+      responses:
+        "200":
+          description: The policy, with the choices that were made and the ones that are possible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportedPolicy" }
+        "400": { $ref: "#/components/responses/Error" }
+        "408": { description: The document did not arrive in time. The response has no content. }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /imports/azure-nsg:
+    post:
+      operationId: importAzureNsg
+      summary: Turn azure-nsg rules into a policy
+      description: Reads Azure NSG show JSON including default rules. Service tags remain conditional.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FirewallRules" }
+      responses:
+        "200":
+          description: The policy, with the choices that were made and the ones that are possible.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ImportedPolicy" }
+        "400": { $ref: "#/components/responses/Error" }
+        "408": { description: The document did not arrive in time. The response has no content. }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
   /analyses:
     post:
       operationId: createAnalysis
@@ -150,6 +219,28 @@ paths:
               schema: { $ref: "#/components/schemas/Analysis" }
         "400": { $ref: "#/components/responses/Error" }
         "409": { $ref: "#/components/responses/Error" }
+        "408": { description: The document did not arrive in time. The response has no content. }
+        "413": { $ref: "#/components/responses/Error" }
+        "415": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+        "429": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /suites:
+    post:
+      operationId: checkSuite
+      summary: Execute a regression suite against the Lean engine
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TestSuite" }
+      responses:
+        "200":
+          description: The suite result. Inspect the passed and complete fields.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SuiteResult" }
+        "400": { $ref: "#/components/responses/Error" }
         "408": { description: The document did not arrive in time. The response has no content. }
         "413": { $ref: "#/components/responses/Error" }
         "415": { $ref: "#/components/responses/Error" }
@@ -406,6 +497,50 @@ components:
         invariants:
           { type: array, maxItems: 64, items: { $ref: "#/components/schemas/Invariant" } }
         queries: { type: array, maxItems: 32, items: { $ref: "#/components/schemas/Query" } }
+    TestSuite:
+      type: object
+      additionalProperties: false
+      required: [schemaVersion, policy, checks]
+      dependentRequired:
+        baseline: [comparison]
+        comparison: [baseline]
+      properties:
+        schemaVersion: { const: 1 }
+        policy: { $ref: "#/components/schemas/Policy" }
+        checks:
+          type: array
+          maxItems: 32
+          items:
+            type: object
+            additionalProperties: false
+            required: [id, expect]
+            properties:
+              id: { $ref: "#/components/schemas/Identifier" }
+              expect: { type: string, enum: [allowed, denied, mixed] }
+        baseline: { $ref: "#/components/schemas/Policy" }
+        comparison: { type: string, enum: [equivalent, no-new-allows] }
+    SuiteResult:
+      type: object
+      required: [passed, complete, checks, report, comparison]
+      properties:
+        passed: { type: boolean }
+        complete: { type: boolean }
+        checks:
+          type: array
+          items:
+            type: object
+            required: [id, kind, expected, actual, status]
+            properties:
+              id: { type: string }
+              kind: { type: string, enum: [invariant, query, comparison] }
+              expected: { type: string }
+              actual: { type: string }
+              status: { type: string, enum: [passed, failed, inconclusive] }
+        report: { $ref: "#/components/schemas/Report" }
+        comparison:
+          oneOf:
+            - { type: 'null' }
+            - { $ref: "#/components/schemas/Comparison" }
     FirewallRules:
       type: object
       additionalProperties: false
@@ -440,7 +575,7 @@ components:
       required:
         [format, family, families, chain, chains, inInterface, outInterface, interfaces, groups, availableGroups, policy, lines, skipped]
       properties:
-        format: { type: string, enum: [iptables, nftables, aws-security-groups] }
+        format: { type: string, enum: [iptables, nftables, aws-security-groups, ufw, firewalld, azure-nsg] }
         family: { $ref: "#/components/schemas/Family" }
         families:
           description: The families to choose from. Both, if the text has both or nothing tells.

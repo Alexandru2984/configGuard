@@ -18,8 +18,8 @@ browser ── Cloudflare ── tunnel ── nginx (host) ──127.0.0.1─�
 | `migrations` | SQL files, applied in order. |
 | `api/openapi.yaml` | The contract between `web`, other clients and the server. |
 
-All interpretation of policies happens in the engine. The web application only checks JSON syntax
-while typing and shows what the API returns.
+All packet decisions happen in the engine. The web application supports structured authoring,
+syntax checks, local versions and visualization of the engine results.
 
 ## Engine
 
@@ -38,6 +38,8 @@ while typing and shows what the API returns.
 | `Iptables` | Reading `iptables-save` and `ip6tables-save` output into chains |
 | `Nftables` | Reading `nft list ruleset` output: words and tables (`Text`), rules (`Rule`), chains |
 | `SecurityGroups` | Reading the output of `aws ec2 describe-security-groups` |
+| `OtherFirewalls` | Partial UFW, firewalld and Azure NSG imports |
+| `Suite` | Regression checks and comparison gates using the engine |
 | `Analyze`, `Render` | Findings and JSON output |
 
 ## Request path
@@ -45,7 +47,7 @@ while typing and shows what the API returns.
 1. nginx in `web` enforces request rate, connection count, size and time limits, and serves the
    frontend with its security headers.
 2. `Server.Http` adapts Lean's `Std.Http` server. It assigns a request identifier and reads at most
-   256 KiB of body.
+   256 KiB of body (512 KiB for comparisons and regression suites).
 3. `Server.Api` checks route, method and media type.
 4. `Server.Gate` admits a limited number of analyses. They run on dedicated threads, so waiting and
    running analyses do not delay other requests. When the queue is full, the answer is 503.

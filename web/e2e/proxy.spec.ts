@@ -69,6 +69,11 @@ for (const [path, data, requests] of [
   ["/api/v1/imports/nftables", tables, 21],
   ["/api/v1/imports/aws-security-groups", groups, 21],
   ["/api/v1/comparisons", { before: policy, after: policy }, 16],
+  [
+    "/api/v1/suites",
+    { schemaVersion: 1, policy, checks: [], baseline: policy, comparison: "equivalent" },
+    16,
+  ],
 ] as const) {
   test(`limits ${path} per client address`, async ({ request }) => {
     const send = (address: string) =>
@@ -137,7 +142,11 @@ test("serves indexable pages and keeps saved report pages out of search", async 
   expect(await report.text()).toContain('name="robots" content="noindex, nofollow"');
   const sitemap = await (await request.get("/sitemap.xml")).text();
   expect(sitemap).toContain("https://config.micutu.com/analyze");
+  expect(sitemap).toContain("https://config.micutu.com/studio");
+  expect(sitemap).toContain("https://config.micutu.com/offline");
   expect(sitemap).not.toContain("/report");
+  expect((await request.get("/studio")).status()).toBe(200);
+  expect((await request.get("/offline")).status()).toBe(200);
   expect((await request.get("/unknown-configguard-page")).status()).toBe(404);
   const redirect = await request.get("/analyze/?sample=blank", { maxRedirects: 0 });
   expect(redirect.status()).toBe(308);

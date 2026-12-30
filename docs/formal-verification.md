@@ -93,6 +93,9 @@ library, not Mathlib.
   Random groups are compared with a separate implementation of the AWS documentation, not with AWS itself.
 - **Turning results into findings** (`Analyze.lean`): which code, class, severity and text belong to
   a result, and which rules are listed.
+- **Additional imports and regression suite orchestration.** The UFW, firewalld and Azure NSG
+  readers and the suite pass/fail wrapper are tested. The underlying packet analysis and
+  comparison retain the proved semantics.
 - **JSON output, the web service, storage and the user interface.**
 - **Performance.** The work limit bounds the number of steps, not the time.
 - **Comparing imported rules.** The comparison of the two rule lists is proved. That the

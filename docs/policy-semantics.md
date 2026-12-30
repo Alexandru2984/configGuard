@@ -215,3 +215,12 @@ status `inconclusive`. An incomplete report never claims that something holds be
 
 A comparison that reaches the limit has `complete: false`. The changes it lists are real, but there may
 be others.
+
+
+## Regression suites
+
+A suite evaluates its policy's invariants and declared query expectations. Query expectations
+are allowed, denied or mixed as defined by the query result. An optional baseline can require
+equivalence or no newly allowed traffic under the comparison semantics. A suite passes only
+when every assertion passes and both the analysis and any comparison are complete. A passing
+partial policy applies to its modeled scope. See [policy workbench](workbench.md).

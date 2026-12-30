@@ -14,6 +14,45 @@ policy from the chain, with the names, descriptions and queries that readers see
 
 namespace ConfigGuard.Import
 
+/-- The line of every string in a valid JSON text. -/
+def stringLines (text : String) : Array Nat := Id.run do
+  let mut out := #[]
+  let mut line := 1
+  let mut inside := false
+  let mut escaped := false
+  for c in text.toList do
+    if inside then
+      if escaped then escaped := false
+      else if c == '\\' then escaped := true
+      else if c == '"' then inside := false
+    else if c == '"' then
+      out := out.push line
+      inside := true
+    else if c == '\n' then line := line + 1
+  return out
+
+/--
+Adds to every object the line of its most telling field, as a field without a name in front of the others.
+The state counts the strings so far.
+-/
+partial def located (anchors : List String) (lines : Array Nat) : Json → StateM Nat Json
+  | .str s => do modify (· + 1); return .str s
+  | .arr items => return .arr (← items.mapM (located anchors lines))
+  | .obj fields => do
+    let mut line := lines.getD (← get) 0
+    let mut out := #[]
+    for (key, value) in fields do
+      if anchors.contains key then line := lines.getD (← get) line
+      modify (· + 1)
+      out := out.push (key, ← located anchors lines value)
+    return .obj (#[("", .num line)] ++ out)
+  | j => return j
+
+def lineOf (j : Json) : Nat :=
+  match j.field? "" with
+  | some (.num n) => n.toNat
+  | _ => 0
+
 /-- Rules visited while following calls. A chain counts once for every call. -/
 def maxVisited : Nat := 4096
 
@@ -49,12 +88,18 @@ inductive Format
   | iptables
   | nftables
   | securityGroups
+  | ufw
+  | firewalld
+  | azureNsg
 deriving Repr, DecidableEq, Inhabited
 
 def Format.name : Format → String
   | iptables => "iptables"
   | nftables => "nftables"
   | securityGroups => "aws-security-groups"
+  | ufw => "ufw"
+  | firewalld => "firewalld"
+  | azureNsg => "azure-nsg"
 
 /-- What to import. Without a value, a likely one is chosen. An empty interface name stands for an
 interface that no rule names. -/

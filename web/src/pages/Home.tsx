@@ -45,7 +45,7 @@ export function Home() {
           <p className="mt-4 max-w-lg leading-relaxed text-soft">
             Paste the output of <code>iptables-save</code> and <code>ip6tables-save</code>, of{" "}
             <code>nft list ruleset</code> or of <code>aws ec2 describe-security-groups</code>, or
-            describe a policy yourself.
+            describe a policy yourself. UFW, firewalld and Azure NSG exports are supported too.
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link

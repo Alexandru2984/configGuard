@@ -238,7 +238,7 @@ export default function Analyze() {
               <Link href="/docs" className="link">
                 documentation
               </Link>{" "}
-              describes all of them.
+              describes all of them, including UFW, firewalld and Azure NSG exports.
             </Message>
           )}
           {state.kind === "running" && (

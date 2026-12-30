@@ -10,7 +10,7 @@ const pages: Record<string, PageMetadata> = {
   "/": {
     title: "ConfigGuard — Firewall policy analyzer",
     description:
-      "Analyze iptables, nftables and AWS security groups with a formally verified Lean 4 engine. Explore traffic, detect shadowed rules and compare firewall changes.",
+      "Analyze iptables, nftables, UFW, firewalld, AWS security groups and Azure NSGs with Lean 4. Explore reachability, detect shadowed rules and test firewall changes.",
     indexable: true,
   },
   "/analyze": {
@@ -22,7 +22,7 @@ const pages: Record<string, PageMetadata> = {
   "/studio": {
     title: "Visual firewall policy editor | ConfigGuard",
     description:
-      "Build policies, visualize zone traffic and compare local policy versions with the Lean engine.",
+      "Build firewall policies, visualize zone reachability, compare local versions and run regression suites with the Lean engine.",
     indexable: true,
   },
   "/compare": {

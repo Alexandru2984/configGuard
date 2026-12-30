@@ -30,6 +30,10 @@ $ configguard analyze fixtures/policies/misconfigured.json
 
 (One of nine findings, shortened.)
 
+The [policy workbench](docs/workbench.md) includes a visual editor, topology, local versions and
+regression suites. See the [additional firewall imports](docs/other-firewalls.md) for UFW, firewalld
+and Azure NSG, and [monitoring](deploy/monitoring/README.md) for private operational alerts.
+
 ## Web workspace
 
 At <https://config.micutu.com>, analyze or compare a supported policy format, filter findings and

@@ -62,6 +62,19 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: ./deploy/init-secrets.sh
       - run: docker compose --progress plain build
+      - name: Verify reusable policy gate
+        run: |
+          docker build --target cli -f deploy/api.Dockerfile -t configguard-policy-check .
+          ./deploy/check-suite-ci.sh fixtures/suites/vps.json
+      - name: Validate monitoring rules
+        run: docker run --rm --network none --read-only --entrypoint /bin/promtool --mount "type=bind,source=$PWD/deploy/monitoring/configguard.rules.yml,target=/rules.yml,readonly" prom/prometheus@sha256:e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06 check rules /rules.yml
+      - name: Verify offline workspace
+        run: |
+          offline() { docker compose --env-file /dev/null -p configguard-ci-offline -f compose.offline.yaml "$@"; }
+          trap 'offline down' EXIT
+          offline up -d --wait --wait-timeout 60 --pull never --no-build
+          curl -fsS http://127.0.0.1:18891/api/v1/health
+          curl -fsS -H 'Content-Type: application/json' --data-binary @fixtures/suites/vps.json http://127.0.0.1:18891/api/v1/suites | python3 -c 'import json, sys; assert json.load(sys.stdin)["passed"]'
       - name: Scan runtime OS packages
         run: ./deploy/scan-images.sh configguard-api:dev configguard-web:dev configguard-db:dev
       - run: docker compose up --detach --wait --wait-timeout 120

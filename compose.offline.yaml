@@ -1,0 +1,38 @@
+# Build or load the two images before disconnecting. No database or external API.
+name: configguard-offline
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 5m, max-file: "2" }
+services:
+  web:
+    <<: *hardening
+    image: configguard-web:${CONFIGGUARD_TAG:-dev}
+    environment:
+      CONFIGGUARD_OFFLINE: "true"
+    depends_on:
+      api: { condition: service_healthy }
+    ports: ["127.0.0.1:${CONFIGGUARD_OFFLINE_PORT:-18891}:8080"]
+    networks: [edge, local]
+    tmpfs: ["/tmp:size=32m,mode=1777"]
+    mem_limit: 128m
+    cpus: 0.5
+    pids_limit: 32
+  api:
+    <<: *hardening
+    image: configguard-api:${CONFIGGUARD_TAG:-dev}
+    init: true
+    environment:
+      CONFIGGUARD_HOST: 0.0.0.0
+      CONFIGGUARD_STORAGE: "false"
+    networks: [local]
+    mem_limit: 512m
+    cpus: 2
+    pids_limit: 256
+networks:
+  edge:
+  local:
+    internal: true

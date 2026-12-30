@@ -5,7 +5,10 @@ set -eu
 workspace=$(realpath -e -- "${GITHUB_WORKSPACE:-.}") || exit 2
 suite=$(realpath -e -- "$workspace/$1" 2>/dev/null) || { echo "Suite file does not exist" >&2; exit 2; }
 case "$suite" in "$workspace"/*) ;; *) echo "Suite must be within the workspace" >&2; exit 2;; esac
-[ -f "$suite" ] && [ -r "$suite" ] || { echo "Suite is not a readable file" >&2; exit 2; }
+if [ ! -f "$suite" ] || [ ! -r "$suite" ]; then
+    echo "Suite is not a readable file" >&2
+    exit 2
+fi
 result=$(mktemp)
 trap 'rm -f -- "$result"' EXIT
 status=0

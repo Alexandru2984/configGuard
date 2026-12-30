@@ -84,7 +84,8 @@ export interface Analysis {
   report: Report;
 }
 
-export type RuleFormat = "iptables" | "nftables" | "aws-security-groups";
+export type RuleFormat =
+  "iptables" | "nftables" | "aws-security-groups" | "ufw" | "firewalld" | "azure-nsg";
 
 /** The rules for one chain, hook or direction as a policy document. */
 export interface ImportedPolicy {
@@ -170,4 +171,18 @@ export interface Version {
     work: number;
   };
   storage: { enabled: boolean; retentionHours: number | null };
+}
+
+export interface SuiteResult {
+  passed: boolean;
+  complete: boolean;
+  checks: {
+    id: string;
+    kind: "invariant" | "query" | "comparison";
+    expected: string;
+    actual: string;
+    status: "passed" | "failed" | "inconclusive";
+  }[];
+  report: Report;
+  comparison: Comparison | null;
 }

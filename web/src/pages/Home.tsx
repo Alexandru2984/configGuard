@@ -76,8 +76,8 @@ export function Home() {
         <Workflow title="Compare a change" href="/compare?sample=three-tier">
           See newly allowed or denied traffic, including changes that depend on conditional rules.
         </Workflow>
-        <Workflow title="Define requirements" href="/docs">
-          Describe isolation and availability requirements for IPv4 and IPv6 policies.
+        <Workflow title="Build and test policies" href="/studio">
+          Edit zones and rules, explore network topology, save versions and run regression tests.
         </Workflow>
       </section>
 

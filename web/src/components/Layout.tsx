@@ -63,9 +63,10 @@ export function Layout({ children }: { children: ReactNode }) {
             className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto"
           >
             <NavLink href="/analyze">Analyze</NavLink>
+            <NavLink href="/studio">Studio</NavLink>
             <NavLink href="/compare">Compare</NavLink>
             <NavLink href="/docs">Documentation</NavLink>
-            <NavLink href="/privacy">Privacy</NavLink>
+            <NavLink href="/offline">Offline</NavLink>
           </nav>
           <div className="ml-auto">
             <ThemeButton />

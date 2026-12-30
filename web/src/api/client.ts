@@ -138,3 +138,16 @@ export function deleteAnalysis(id: string): Promise<void> {
 export function getVersion(signal: AbortSignal): Promise<Version> {
   return request("/version", { signal });
 }
+
+/** Executes the same portable regression suite as the native command line. */
+export function checkSuite(
+  text: string,
+  signal: AbortSignal,
+): Promise<import("./types").SuiteResult> {
+  return request("/suites", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: text,
+    signal,
+  });
+}

@@ -13,9 +13,10 @@ export function Privacy() {
       </p>
       <h2>Your policy</h2>
       <p>
-        The policy or the firewall rules are sent to the server over HTTPS, analyzed in memory and
-        discarded when the request ends. They are not written to a database, a file or a log. The
-        same holds for both versions in a comparison and for its result.
+        On the public site, the policy or firewall rules are sent to the server over HTTPS, analyzed
+        in memory and discarded when the request ends. They are not written to a database, a file or
+        a log. The same holds for both versions in a comparison, regression suites and their
+        results.
       </p>
       <h2>Saved reports</h2>
       {version && !version.storage.enabled ? (

@@ -12,6 +12,7 @@ import { ReportView } from "../components/ReportView";
 import { DEFAULT_MAX_BYTES, unusable } from "../lib/document";
 import { downloadJson, downloadReportText } from "../lib/download";
 import { familyLabel } from "../lib/labels";
+import { sendToStudio } from "../lib/policy";
 import { lineNotes, ruleFormat } from "../lib/rules";
 import { samples, sampleText } from "../lib/samples";
 import { useVersion } from "../lib/useVersion";
@@ -223,7 +224,11 @@ export default function Analyze() {
           )}
         </div>
         {imported && !stale && <ImportChoice imported={imported} onChange={run} />}
-        {!stale && imported?.families.length === 1 && <OtherFamily imported={imported} />}
+        {!stale &&
+          imported?.families.length === 1 &&
+          (imported.format === "iptables" || imported.format === "nftables") && (
+            <OtherFamily imported={imported} />
+          )}
         <div aria-live="polite">
           {state.kind === "idle" && (
             <Message>
@@ -253,6 +258,11 @@ export default function Analyze() {
           )}
           {state.kind === "done" && <SavedLink analysis={state.analysis} />}
         </div>
+        {state.kind === "done" && !stale && (
+          <Link href="/studio" className="button" onClick={() => sendToStudio(state.document)}>
+            Open in policy studio
+          </Link>
+        )}
         {state.kind === "done" && !stale && (
           <PolicyTools document={state.document} report={state.analysis.report} onApply={replace} />
         )}

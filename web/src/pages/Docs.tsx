@@ -44,6 +44,32 @@ export function Docs() {
         applies. Each packet is judged on its own: there is no connection state, so replies need
         their own rules.
       </p>
+      <h2>Policy studio</h2>
+      <p>
+        Use{" "}
+        <a className="link" href="/studio">
+          Studio
+        </a>{" "}
+        to edit rules, zones and checks, explore directed zone reachability, and save local
+        versions. Export a regression suite for the native CLI with{" "}
+        <code>configguard check-suite suite.json</code>.
+      </p>
+      <h2>UFW, firewalld and Azure NSG</h2>
+      <p>
+        Analyze active English <code>ufw status verbose</code>, one zone from
+        <code> firewall-cmd --list-all --zone=NAME</code>, or JSON from
+        <code> az network nsg show -o json</code> including default security rules. Imports are
+        partial: system rules, other zones, network composition and routing are outside the selected
+        scope. Named firewalld services and Azure service tags remain conditional. Unsupported rule
+        effects are rejected.
+      </p>
+      <p>
+        <a className="link" href="/offline">
+          Offline analysis
+        </a>{" "}
+        explains how to run the same native engine on your computer without sending policies to the
+        public service.
+      </p>
       <h2>iptables rules</h2>
       <p>
         Paste the output of <code>iptables-save</code> or <code>iptables -S</code> into the editor.

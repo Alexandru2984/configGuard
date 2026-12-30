@@ -114,6 +114,9 @@ const formats: Record<RuleFormat | "policy", Extension> = {
   iptables: colorActions(/-j (?:(ACCEPT)|DROP|REJECT)\b/g),
   nftables: colorActions(/\b(?:(accept)|drop|reject)\b/g),
   "aws-security-groups": json,
+  "azure-nsg": json,
+  ufw: colorActions(/\b(?:(ALLOW)|DENY|REJECT|LIMIT)\b/g),
+  firewalld: [],
 };
 const format = new Compartment();
 

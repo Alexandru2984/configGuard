@@ -19,6 +19,12 @@ const pages: Record<string, PageMetadata> = {
       "Find unreachable and redundant firewall rules, isolation violations and exposed services. Explore IPv4 and IPv6 traffic and verify rule cleanup.",
     indexable: true,
   },
+  "/studio": {
+    title: "Visual firewall policy editor | ConfigGuard",
+    description:
+      "Build policies, visualize zone traffic and compare local policy versions with the Lean engine.",
+    indexable: true,
+  },
   "/compare": {
     title: "Compare firewall policies | ConfigGuard",
     description:
@@ -29,6 +35,12 @@ const pages: Record<string, PageMetadata> = {
     title: "Firewall policy documentation | ConfigGuard",
     description:
       "Learn ConfigGuard policy syntax, address families, invariants, queries, rule evaluation and the limits of formal verification.",
+    indexable: true,
+  },
+  "/offline": {
+    title: "Offline firewall policy analysis | ConfigGuard",
+    description:
+      "Run the native Lean policy engine and visual studio on your own computer without internet access.",
     indexable: true,
   },
   "/privacy": {

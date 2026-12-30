@@ -4,12 +4,14 @@ import { Layout } from "./components/Layout";
 import { metadata, SITE_URL } from "./lib/routes";
 import { Docs } from "./pages/Docs";
 import { Home } from "./pages/Home";
+import { Offline } from "./pages/Offline";
 import { Privacy } from "./pages/Privacy";
 import { SavedReport } from "./pages/SavedReport";
 
 // The editor is most of the code, so other pages do not wait for it.
 const Analyze = lazy(() => import("./pages/Analyze"));
 const Compare = lazy(() => import("./pages/Compare"));
+const Studio = lazy(() => import("./pages/Studio"));
 
 export function App() {
   const [path] = useLocation();
@@ -36,8 +38,10 @@ export function App() {
           <Route path="/" component={Home} />
           <Route path="/analyze" component={Analyze} />
           <Route path="/compare" component={Compare} />
+          <Route path="/studio" component={Studio} />
           <Route path="/report" component={SavedReport} />
           <Route path="/docs" component={Docs} />
+          <Route path="/offline" component={Offline} />
           <Route path="/privacy" component={Privacy} />
           <Route>
             <div className="mx-auto max-w-2xl px-4 py-16">

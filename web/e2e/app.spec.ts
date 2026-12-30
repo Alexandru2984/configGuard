@@ -373,3 +373,48 @@ test("explores traffic, appends a check and verifies cleanup @phone", async ({ p
   await analyze(page);
   await expect(page.getByText("traffic-check-1", { exact: true })).toBeVisible();
 });
+
+test("uses the visual studio, topology, local versions and regression suite @phone", async ({
+  page,
+}) => {
+  await page.goto("/studio");
+  await page.getByLabel("Load policy template").selectOption("vps");
+  await page.getByRole("button", { name: "Validate policy" }).click();
+  await expect(page.getByText("Policy validated by Lean.")).toBeVisible();
+  await page.getByRole("button", { name: "Network topology" }).click();
+  await page.getByRole("button", { name: "Explore traffic" }).click();
+  await expect(page.getByRole("table")).toBeVisible();
+  await noHorizontalScroll(page);
+  await page.getByRole("button", { name: "Version history" }).click();
+  await page.getByLabel("Version label").fill("Baseline");
+  await page.getByRole("button", { name: "Save local version" }).click();
+  await expect(page.getByText("Baseline", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Policy editor" }).click();
+  await page.getByRole("button", { name: "Move down" }).click();
+  await expect(page.getByRole("list", { name: "Rules" }).getByRole("button").first()).toContainText(
+    "admin-ssh",
+  );
+  await page.getByRole("button", { name: "Version history" }).click();
+  await page
+    .getByRole("combobox", { name: "Baseline", exact: true })
+    .selectOption({ label: "Baseline" });
+  await page.getByRole("button", { name: "Compare versions" }).click();
+  await expect(page.getByText("Rule document changes")).toBeVisible();
+  await expect(page.getByText(/public-web \(was 1; now 2\)/)).toBeVisible();
+  await expect(page.getByText(/Both versions decide every/)).toBeVisible();
+  await page.getByRole("button", { name: "Test suite" }).click();
+  await page.getByLabel("inspect-no-external-ssh").selectOption("denied");
+  await page.getByLabel("Comparison baseline").selectOption({ label: "Baseline" });
+  await page.getByRole("button", { name: "Run suite" }).click();
+  await expect(page.getByText("Suite passed", { exact: true })).toBeVisible();
+  await noViolations(page);
+  await noHorizontalScroll(page);
+  await page.getByLabel("inspect-no-external-ssh").selectOption("allowed");
+  await page.getByRole("button", { name: "Run suite" }).click();
+  await expect(page.getByText("Suite failed", { exact: true })).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Version history" }).click();
+  await expect(page.getByText("Baseline", { exact: true }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("No saved versions in this browser.")).toBeVisible();
+});

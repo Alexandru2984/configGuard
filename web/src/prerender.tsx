@@ -5,11 +5,13 @@ import { Layout } from "./components/Layout";
 import { metadata, pagePaths, SITE_URL } from "./lib/routes";
 import { Docs } from "./pages/Docs";
 import { Home } from "./pages/Home";
+import { Offline } from "./pages/Offline";
 import { Privacy } from "./pages/Privacy";
 
 function Content({ path }: { path: string }) {
   if (path === "/") return <Home />;
   if (path === "/docs") return <Docs />;
+  if (path === "/offline") return <Offline />;
   if (path === "/privacy") return <Privacy />;
   const page = metadata(path);
   return (

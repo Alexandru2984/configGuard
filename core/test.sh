@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 lake build ConfigGuard configguard tests Tests
 status=0
 pids=
-for suites in "addresses prefixes json rejected accepted evaluation golden" limits limits-ipv6 \
+for suites in workbench "addresses prefixes json rejected accepted evaluation golden" limits limits-ipv6 \
     "import-samples import-rejected import-rules import-random-1 import-random-2" \
     "nftables-samples nftables-rejected nftables-rules nftables-chains nftables-kernel" nftables-limits \
     "aws-samples aws-rejected aws-rules aws-random" \

@@ -1,3 +1,4 @@
+import Tests.Workbench
 import Tests.Comparison
 import Tests.Decoding
 import Tests.Golden
@@ -17,7 +18,7 @@ def main (args : List String) : IO UInt32 := do
   let update := args.contains "--update"
   let wanted := args.filter (· != "--update")
   let suites : List (String × TestM Unit) := [
-    ("addresses", addresses), ("prefixes", prefixes), ("json", json), ("rejected", rejected),
+    ("workbench", workbench fixtures), ("addresses", addresses), ("prefixes", prefixes), ("json", json), ("rejected", rejected),
     ("accepted", accepted), ("evaluation", evaluation fixtures),
     ("golden", golden fixtures update), ("limits", limits), ("limits-ipv6", limitsIPv6),
     ("import-samples", importSamples fixtures update), ("import-rejected", importRejected),

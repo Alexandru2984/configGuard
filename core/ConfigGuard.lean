@@ -19,3 +19,5 @@ import ConfigGuard.Iptables
 import ConfigGuard.Nftables
 import ConfigGuard.SecurityGroups
 import ConfigGuard.Render
+import ConfigGuard.Suite
+import ConfigGuard.OtherFirewalls

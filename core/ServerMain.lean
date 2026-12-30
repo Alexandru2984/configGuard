@@ -8,13 +8,23 @@ open Server Std.Async
 private def purgeInterval : Std.Time.Millisecond.Offset := 600000
 
 /-- Deletes expired reports now and then. Reads ignore them in any case. -/
-private def purgeLoop : Async Unit := do
+private def purgeLoop (metrics : Metrics) : Async Unit := do
   while true do
     try
       let task : AsyncTask Nat ← IO.asTask Store.purge (prio := .dedicated)
       let n ← await task
       if n > 0 then Log.info "purged" #[("reports", n)]
-    catch _ => Log.error "purge_failed"
+    catch _ =>
+      metrics.countStorageError
+      Log.error "purge_failed"
+    try
+      let task : AsyncTask (Nat × Nat) ← IO.asTask Store.usage (prio := .dedicated)
+      let usage ← await task
+      metrics.modify fun c => { c with storageUsage := some usage }
+    catch _ =>
+      metrics.modify fun c => { c with storageUsage := none }
+      metrics.countStorageError
+      Log.error "storage_usage_failed"
     sleep purgeInterval
 
 private def serve (settings : Settings) : Async Unit := do
@@ -28,7 +38,7 @@ private def serve (settings : Settings) : Async Unit := do
   Log.info "started" #[
     ("host", settings.host), ("port", settings.port.toNat), ("storage", settings.storage),
     ("maxConcurrent", settings.maxConcurrent), ("maxQueued", settings.maxQueued)]
-  if settings.storage then background purgeLoop
+  if settings.storage then background (purgeLoop app.metrics)
   let term ← Signal.Waiter.mk .sigterm false
   let int ← Signal.Waiter.mk .sigint false
   Selectable.one #[.case term.selector pure, .case int.selector pure]

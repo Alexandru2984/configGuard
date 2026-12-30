@@ -92,6 +92,16 @@ def delete (id : String) : IO Bool := do
 def purge : IO Nat := do
   return (← query "DELETE FROM analyses WHERE expires_at <= now() RETURNING 1").size
 
+/-- Same count and byte units used by the storage admission check. No report contents are read. -/
+def usage : IO (Nat × Nat) := do
+  let rows ← query "SELECT count(*) FILTER (WHERE expires_at > now()), coalesce(sum(pg_column_size(report)),0) FROM analyses"
+  match rows with
+  | #[#[some count, some bytes]] =>
+    match count.toNat?, bytes.toNat? with
+    | some n, some b => return (n, b)
+    | _, _ => throw (.userError "Invalid storage usage")
+  | _ => throw (.userError "Missing storage usage")
+
 def ping : IO Unit := do
   discard <| query "SELECT 1 FROM analyses LIMIT 1"
 

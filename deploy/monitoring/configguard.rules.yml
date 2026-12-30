@@ -1,0 +1,44 @@
+groups:
+  - name: configguard
+    rules:
+      - alert: ConfigGuardUnavailable
+        expr: up{job="configguard"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations:
+          summary: ConfigGuard metrics endpoint is unavailable
+      - alert: ConfigGuardQueueRejected
+        expr: increase(configguard_analyses_rejected_total[5m]) > 5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: ConfigGuard is rejecting analysis requests
+      - alert: ConfigGuardAnalysisIncomplete
+        expr: increase(configguard_analyses_incomplete_total[15m]) > 5
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: ConfigGuard analyses are repeatedly exhausting work limits
+      - alert: ConfigGuardStorageErrors
+        expr: increase(configguard_storage_errors_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: ConfigGuard experienced a storage error
+      - alert: ConfigGuardStorageUsageUnavailable
+        expr: configguard_storage_enabled == 1 and configguard_storage_usage_available == 0
+        for: 11m
+        labels: {severity: warning}
+        annotations:
+          summary: ConfigGuard could not measure report storage usage
+      - alert: ConfigGuardStoragePressure
+        expr: ((configguard_storage_reports / configguard_storage_report_limit > 0.8) or (configguard_storage_bytes / configguard_storage_byte_limit > 0.8)) and configguard_storage_enabled == 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: ConfigGuard report storage exceeds 80 percent of its configured budget
+      - alert: ConfigGuardSlowAnalysis
+        expr: rate(configguard_analysis_milliseconds_total[5m]) / rate(configguard_analyses_total[5m]) > 5000
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Mean ConfigGuard analysis duration exceeds five seconds

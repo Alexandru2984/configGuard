@@ -1,0 +1,95 @@
+{
+  "name": "example-nsg",
+  "securityRules": [
+    {
+      "name": "AllowWeb",
+      "direction": "Inbound",
+      "priority": 200,
+      "access": "Allow",
+      "protocol": "Tcp",
+      "sourceAddressPrefix": "*",
+      "destinationAddressPrefix": "10.10.0.10",
+      "sourcePortRange": "*",
+      "destinationPortRange": "443"
+    },
+    {
+      "name": "AllowAdmin",
+      "direction": "Inbound",
+      "priority": 100,
+      "access": "Allow",
+      "protocol": "Tcp",
+      "sourceAddressPrefix": "198.51.100.10",
+      "destinationAddressPrefix": "10.10.0.10",
+      "sourcePortRange": "*",
+      "destinationPortRange": "22"
+    }
+  ],
+  "defaultSecurityRules": [
+    {
+      "name": "AllowVnetInBound",
+      "direction": "Inbound",
+      "priority": 65000,
+      "access": "Allow",
+      "protocol": "*",
+      "sourceAddressPrefix": "VirtualNetwork",
+      "destinationAddressPrefix": "VirtualNetwork",
+      "sourcePortRange": "*",
+      "destinationPortRange": "*"
+    },
+    {
+      "name": "AllowAzureLoadBalancerInBound",
+      "direction": "Inbound",
+      "priority": 65001,
+      "access": "Allow",
+      "protocol": "*",
+      "sourceAddressPrefix": "AzureLoadBalancer",
+      "destinationAddressPrefix": "*",
+      "sourcePortRange": "*",
+      "destinationPortRange": "*"
+    },
+    {
+      "name": "DenyAllInBound",
+      "direction": "Inbound",
+      "priority": 65500,
+      "access": "Deny",
+      "protocol": "*",
+      "sourceAddressPrefix": "*",
+      "destinationAddressPrefix": "*",
+      "sourcePortRange": "*",
+      "destinationPortRange": "*"
+    },
+    {
+      "name": "AllowVnetOutBound",
+      "direction": "Outbound",
+      "priority": 65000,
+      "access": "Allow",
+      "protocol": "*",
+      "sourceAddressPrefix": "VirtualNetwork",
+      "destinationAddressPrefix": "VirtualNetwork",
+      "sourcePortRange": "*",
+      "destinationPortRange": "*"
+    },
+    {
+      "name": "AllowInternetOutBound",
+      "direction": "Outbound",
+      "priority": 65001,
+      "access": "Allow",
+      "protocol": "*",
+      "sourceAddressPrefix": "*",
+      "destinationAddressPrefix": "Internet",
+      "sourcePortRange": "*",
+      "destinationPortRange": "*"
+    },
+    {
+      "name": "DenyAllOutBound",
+      "direction": "Outbound",
+      "priority": 65500,
+      "access": "Deny",
+      "protocol": "*",
+      "sourceAddressPrefix": "*",
+      "destinationAddressPrefix": "*",
+      "sourcePortRange": "*",
+      "destinationPortRange": "*"
+    }
+  ]
+}

@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "name": "Container application and database",
+  "description": "Illustrative IPv4 policy. Replace example addresses and review the actual firewall scope before use.",
+  "defaultAction": "deny",
+  "zones": [
+    {
+      "name": "external",
+      "trust": "untrusted",
+      "addresses": "203.0.113.0/24"
+    },
+    {
+      "name": "app",
+      "trust": "restricted",
+      "addresses": "172.20.1.0/24"
+    },
+    {
+      "name": "database",
+      "trust": "trusted",
+      "addresses": "172.20.2.0/24"
+    }
+  ],
+  "rules": [
+    {
+      "id": "public-app",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:external",
+      "destination": "zone:app",
+      "destinationPorts": 443
+    },
+    {
+      "id": "app-database",
+      "action": "allow",
+      "protocol": "tcp",
+      "source": "zone:app",
+      "destination": "zone:database",
+      "destinationPorts": 5432
+    }
+  ],
+  "invariants": [
+    {
+      "id": "isolate-database",
+      "expect": "deny",
+      "protocol": "any",
+      "source": "zone:external",
+      "destination": "zone:database"
+    },
+    {
+      "id": "app-database-access",
+      "expect": "allow",
+      "protocol": "tcp",
+      "source": "zone:app",
+      "destination": "zone:database",
+      "destinationPorts": 5432
+    }
+  ],
+  "queries": [
+    {
+      "id": "inspect-isolate-database",
+      "protocol": "any",
+      "source": "zone:external",
+      "destination": "zone:database"
+    }
+  ]
+}

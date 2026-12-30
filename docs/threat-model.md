@@ -55,3 +55,20 @@ may contain whole rows. Operational logs record generic server failures without 
 - **C code in the API process.** `core/native/pg.c` and `libpq` are memory-unsafe. Their input is
   data produced by the engine and answers of the private database.
 - **Traffic inside the Docker networks is not encrypted.** It does not leave the host.
+
+
+## Policy workbench
+
+- Local versions are written only after explicit saving and server validation. The browser's
+  origin/profile owns the data, with a 20-version/2 MiB limit. It is not encrypted by the app.
+  Same-origin compromise or local browser access may expose it. The user can export/delete each version.
+- Topology queries and regression suites use the existing bounded Lean analysis admission gate.
+  Suites can contain two policies and use the same 512 KiB request bound as comparisons.
+  Incomplete analysis or comparison cannot pass a suite.
+- UFW, firewalld and NSG exports are parsed as bounded data. No firewall command, service-tag
+  discovery or connection to policy addresses is executed. Imports cover only the declared scope.
+- The CI gate mounts one explicit regular file read-only into a network-disabled, non-root
+  container and reports counts instead of policy evidence. Workflows and action revisions must
+  be reviewed before running them with repository credentials.
+- Operational metrics use fixed route labels and aggregate counts/bytes only. They are internal.
+  Storage usage is unavailable if the database query fails.
